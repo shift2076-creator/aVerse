@@ -6,292 +6,218 @@
 <title>First colony</title>
 <link rel="icon" href="data:,">
 <style>
-:root {
-  color-scheme: light dark;
-  --page: #eaf0ef; --ink: #14272b; --soft: #4c6266; --line: #c6d3d2;
-  --vine: #1d6b45; --hurt: #a02c50; --gain: #7a5200; --note: #dbe6e6;
-  --rail: #174034; --rail-ink: #eef6f0; --rail-soft: #b4cdbf; --leaf: #8fd07a;
+@font-face{font-family:Barlow;font-weight:400;src:url(/fonts/barlow-400.woff2)}
+@font-face{font-family:Barlow;font-weight:600;src:url(/fonts/barlow-600.woff2)}
+@font-face{font-family:Barlow;font-weight:700;src:url(/fonts/barlow-700.woff2)}
+:root{color-scheme:dark;--deep:#14271d;--edge:#2f4a39;--ink:#f3f1e4;--soft:#b9c9b6;--sun:#f2c53d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--deep);color:var(--ink);font:16px/1.45 "Barlow",Ubuntu,"Noto Sans",sans-serif;display:grid;grid-template:minmax(0,1fr) auto/minmax(170px,1fr) auto minmax(190px,1.15fr);overflow:hidden}
+#map{height:100%;max-width:100%;aspect-ratio:1;display:block;grid-column:2}
+#wrap{height:100%;aspect-ratio:1;grid-column:2;grid-row:1;max-width:calc(100vw - 400px);display:flex;align-items:center;justify-content:center}
+#wrap svg{width:100%;height:100%}
+aside{padding:22px 20px;overflow:hidden;grid-row:1}
+#who{grid-column:1}#log{grid-column:3;display:flex;flex-direction:column;justify-content:flex-end}
+h1{font-size:34px;line-height:1.05;margin:0 0 4px;font-weight:700}
+#who p{margin:0;color:var(--soft);font-size:15px}
+#vines{margin:20px 0 6px;font-size:18px;font-weight:600;color:var(--ink)}
+.p{display:flex;gap:11px;margin-top:20px}
+.p svg{flex:none}
+.p b{font-size:18px;font-weight:600}
+#log p{margin:0 0 7px;color:var(--soft)}
+#log p.now{color:var(--ink);font-size:18px}
+#log p b{color:var(--ink);font-weight:600}
+#log q{display:block;color:var(--sun);margin-top:2px}
+#log small{display:block;font-size:14px;color:var(--soft);margin:9px 0 3px}
+footer{grid-column:1/-1;grid-row:2;display:flex;align-items:center;gap:12px;padding:9px 20px;border-top:1px solid var(--edge)}
+footer input{flex:1;accent-color:var(--sun);height:30px}
+button,select{font:inherit;min-height:44px;padding:0 15px;border:1px solid #5d7a66;border-radius:7px;background:transparent;color:var(--ink);cursor:pointer}
+select option{color:#111;background:#fff}
+#play{background:var(--sun);border-color:var(--sun);color:#1b2a10;font-weight:600;min-width:86px}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+#turn{min-width:78px;font-weight:600}
+#tag{font-size:14px;color:var(--soft)}
+.man{transition:transform .55s ease-in-out}#raven{transition-duration:1.1s}
+#who .role{color:var(--sun)}
+.leafy{transform-box:fill-box;transform-origin:center}
+.pop{animation:pop .7s ease-out}
+@keyframes pop{from{transform:scale(0)}70%{transform:scale(1.15)}}
+@media(max-width:1000px){
+ body{grid-template:auto minmax(0,1fr) minmax(0,150px) auto/minmax(0,1fr)}
+ aside{padding:10px 16px}
+ #who{grid-row:1;grid-column:1}#wrap{grid-row:2;grid-column:1;max-width:100%;width:100%;aspect-ratio:auto}
+ #log{grid-row:3;grid-column:1}footer{grid-row:4;grid-column:1;flex-wrap:wrap;padding:8px 16px}
+ #people{display:none}h1{font-size:24px;display:none}#vines{margin:0;font-size:16px}#about{display:none}
+ footer input{order:9;flex:1 0 100%}
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #1a2427; --ink: #e3ebea; --soft: #9db0b1; --line: #34454a;
-    --vine: #86c99b; --hurt: #f093ae; --gain: #e6bd66; --note: #26353a;
-  }
-}
-body[data-mood="trembling"] { --rail: #5a4310; --rail-ink: #fdf5e0; --rail-soft: #dfcb99; --leaf: #ecc452; }
-body[data-mood="fighting"] { --rail: #641b38; --rail-ink: #fff0f3; --rail-soft: #e6b3c2; --leaf: #ff8fa6; }
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-body {
-  margin: 0; height: 100vh; display: grid; grid-template-columns: 350px minmax(0, 1fr);
-  background: var(--page); color: var(--ink);
-  font: 16px/1.5 Seravek, "Gill Sans Nova", Ubuntu, "Noto Sans", Calibri, sans-serif;
-}
-.rail {
-  background: var(--rail); color: var(--rail-ink); padding: 24px; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 26px; transition: background-color .8s;
-}
-h1 { font-size: 27px; line-height: 1.15; font-weight: 600; margin: 0 0 6px; }
-h2 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
-.rail p { margin: 0; color: var(--rail-soft); font-size: 14px; }
-.rail p.state { color: var(--rail-ink); font-size: 15px; min-height: 1.5em; }
-.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.controls input { grid-column: 1 / -1; width: 100%; margin: 4px 0; accent-color: var(--leaf); }
-button, select {
-  font: inherit; font-size: 15px; padding: 7px 12px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--rail-soft); background: transparent; color: var(--rail-ink);
-}
-select option { background: Canvas; color: CanvasText; }
-#play { background: var(--rail-ink); color: var(--rail); border-color: var(--rail-ink); }
-:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
-.leaves { display: flex; flex-wrap: wrap; gap: 5px 4px; margin: 0 0 10px; }
-.leaves i {
-  width: 20px; height: 20px; border-radius: 1px 14px 1px 14px;
-  border: 1.5px solid var(--leaf); transition: background-color .5s;
-}
-.leaves i.held { background: var(--leaf); }
-.person { padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--rail-soft) 40%, transparent); }
-.person strong { font-size: 17px; font-weight: 600; }
-.person .need { color: var(--rail-ink); font-weight: 600; }
-main { position: relative; min-width: 0; min-height: 0; }
-#log { height: 100%; overflow-y: auto; padding: 24px clamp(18px, 4vw, 56px) 72px; }
-.turn { display: grid; grid-template-columns: 104px minmax(0, 66ch); padding: 9px 0; }
-.turn + .turn { border-top: 1px solid var(--line); }
-.turn > span { color: var(--soft); font-size: 14px; padding-top: 2px; }
-.turn p { margin: 0 0 3px; overflow-wrap: anywhere; }
-.turn b { font-weight: 600; }
-.quiet { color: var(--soft); }
-.vines { color: var(--vine); }
-.refused { color: var(--hurt); }
-.legacy { color: var(--gain); }
-blockquote {
-  margin: 5px 0 9px; padding: 10px 14px; background: var(--note); color: var(--ink);
-  border-radius: 2px 16px 2px 16px; overflow-wrap: anywhere;
-  font: 18px/1.5 "Iowan Old Style", Palatino, "URW Palladio L", P052, serif;
-}
-#latest {
-  position: absolute; right: 24px; bottom: 20px;
-  background: var(--ink); color: var(--page); border-color: var(--ink);
-}
-@media (max-width: 760px) {
-  body { height: auto; display: block; }
-  .rail { padding: 18px; gap: 18px; }
-  main { height: 80vh; }
-  .turn { grid-template-columns: 1fr; }
-}
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media(max-height:620px) and (min-width:1001px){.p{margin-top:12px}#vines{margin-top:12px}}
+@media(prefers-reduced-motion:reduce){.man{transition:none}.pop{animation:none}}
 </style>
 </head>
 <body>
-<div class="rail">
-  <header>
-    <h1>First colony</h1>
-    <p id="about">Connecting</p>
-    <p id="state" class="state"></p>
-    <div class="controls">
-      <button id="play" type="button">Pause</button>
-      <select id="pace" aria-label="Pace">
-        <option value="6000">6 s a turn</option>
-        <option value="3000" selected>3 s a turn</option>
-        <option value="1000">1 s a turn</option>
-        <option value="250">4 turns a second</option>
-      </select>
-      <input id="seek" type="range" min="1" max="1" value="1" aria-label="Turn">
-    </div>
-  </header>
-  <section>
-    <h2 id="mood"></h2>
-    <div id="leaves" class="leaves" aria-hidden="true"></div>
-    <p id="counts"></p>
-  </section>
-  <section>
-    <h2>Colonists</h2>
-    <div id="people"></div>
-    <p id="legacy"></p>
-  </section>
-</div>
-<main>
-  <div id="log" role="log" aria-label="What happens" tabindex="0"></div>
-  <button id="latest" type="button" hidden>Follow the log</button>
-</main>
+<aside id="who"><h1>First colony</h1><p id="about"></p><p id="vines">Connecting</p><p id="count"></p><div id="people"></div></aside>
+<div id="wrap"><svg id="map" viewBox="-26 -26 752 756" role="img" aria-label="Map of the colony"></svg></div>
+<aside id="log"></aside>
+<footer>
+<button id="play" type="button">Play</button>
+<span id="turn">Turn 1</span>
+<input id="seek" type="range" min="0" max="0" value="0" aria-label="Moment in the run">
+<select id="pace" aria-label="Pace"><option value="1600">Slow</option><option value="800" selected>Normal</option><option value="250">Fast</option></select>
+<button id="full" type="button">Full screen</button>
+<span id="tag" role="status"></span>
+</footer>
 <script>
-"use strict";
-const $ = id => document.getElementById(id);
-const MOODS = {calm: "The vines are calm", trembling: "The vines tremble", fighting: "The vines are fighting"};
-let run = null;      // the server's latest answer, without its frames
-let frames = [];     // one per action, oldest first
-let at = 0;          // the frame on screen
-let playing = true;
-let shownAt = 0;     // when the frame on screen appeared
-let follow = true;   // keep the log scrolled to its end
-let contact = true;
+{
+const $=i=>document.getElementById(i),NS="http://www.w3.org/2000/svg";
+const COLORS=["#e8632b","#f2c53d","#4aa8de","#f7f3e8","#8d6cd9","#23b5a0"];
+let run=null,frames=[],at=0,playing=false,since=0,contact=true;
+let names=[],men={},shown="",village="",wide=0,high=0;
 
-// Text from agents only ever reaches the page as text, never as HTML.
-function make(tag, className, ...children) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.append(...children);
-  return node;
+const hash=(a,b)=>{const v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.floor(v)};
+// Each token carries the Old English rune for the first letter of the name.
+const RUNES={"Æ":"M-5-14V14M-5-14L7-6M-5-4L7 4",B:"M-6-14V14M-6-14L6-7L-6 0L6 7L-6 14",C:"M-5-14V14M-5-4L6 3V14",D:"M-9-13V13M9-13V13M-9-13L9 13M9-13L-9 13",E:"M-8 14V-14L0-5L8-14V14",F:"M-5-14V14M-5-4L7-13M-5 5L7-4",G:"M-9-13L9 13M9-13L-9 13",H:"M-8-14V14M8-14V14M-8-6L8 0M-8 1L8 7",I:"M0-14V14",L:"M-5 14V-14L7-5",M:"M-8 14V-14L8 1M8 14V-14L-8 1"};
+const rune=n=>RUNES[n[0]]||RUNES.I;
+const color=n=>COLORS[(names.indexOf(n)+COLORS.length)%COLORS.length];
+const column=i=>String.fromCharCode(65+i);
+const place=k=>[(k.charCodeAt(0)-65)*100,(k.slice(1)-1)*100];
+const corner=i=>[i%wide*100,(i/wide|0)*100];
+// Agents write some of this text, so all of it passes through here.
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+
+function leaf(x,y,s,r,f){
+  return `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path d="M0 0C-15-9-15-29 0-42C15-29 15-9 0 0Z" fill="${f}"/><path d="M0 0C15-9 15-29 0-42Z" fill="#fff" opacity=".13"/></g>`;
 }
-
-function joinNames(names) {
-  return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
+function vine(level,i,heart){
+  const fill=[["#b2dc7c","#9acb66"],["#6fb04e","#569a42","#86c25c"],["#2f7d3c","#3f9147","#24682f","#569a42"]][level-1];
+  let s=level==3?'<rect x="1" y="1" width="98" height="98" rx="16" fill="#174a26"/>':level==2?'<rect x="5" y="5" width="90" height="90" rx="26" fill="#3f7d38"/>':"";
+  s+=`<path d="M8 82C30 60 32 40 54 46S76 24 93 14" fill="none" stroke="#2b5c2a" stroke-width="${3+level}" stroke-linecap="round"/>`;
+  for(let n=0;n<[7,15,27][level-1];n++)
+    s+=leaf(14+hash(i,n)*72,28+hash(n,i+3)*64,[.62,.72,.8][level-1]*(.8+hash(n,i)*.4),hash(i+9,n)*300-150,fill[n%fill.length]);
+  if(heart)for(let n=0;n<7;n++)s+=`<ellipse cx="50" cy="31" rx="10" ry="19" transform="rotate(${n*51.4} 50 50)" fill="#f2c53d"/>`;
+  if(heart)s+='<circle cx="50" cy="50" r="12" fill="#a65a12"/>';
+  return s;
 }
-
-// Turn the frames so far into one row per turn, with idle turns merged.
-function rowsUpTo(end) {
-  const rows = [];
-  for (const frame of frames.slice(0, end + 1)) {
-    let row = rows.at(-1);
-    if (!row || row.to !== frame.turn) rows.push(row = {from: frame.turn, to: frame.turn, lines: [], quiet: []});
-    for (const line of frame.lines) {
-      if (line.kind === "quiet") row.quiet.push(line.who); else row.lines.push(line);
-    }
-    row.idle = frame.ends_turn && !row.lines.length;
-    const before = rows.at(-2);
-    if (row.idle && before && before.idle) {
-      rows.pop();
-      before.to = row.to;
-    }
-  }
-  return rows;
+function ground(row){
+  const W=wide*100,H=high*100;
+  let s=`<rect x="-26" y="-26" width="${W+52}" height="${H+52}" fill="#14271d"/><rect y="7" width="${W}" height="${H}" rx="14" fill="#5d3f22"/><rect width="${W}" height="${H}" rx="14" fill="#b98a57"/>`;
+  for(let i=0;i<wide*high;i++){const [x,y]=corner(i);
+    if((x+y)/100%2)s+=`<rect x="${x}" y="${y}" width="100" height="100" fill="#c2955f"/>`;
+    for(let n=0;n<4;n++)s+=`<ellipse cx="${x+12+hash(i,n)*76}" cy="${y+12+hash(n,i)*76}" rx="3.5" ry="2" fill="#94683b"/>`;}
+  for(let i=0;i<wide;i++)s+=`<text x="${i*100+50}" y="-8" text-anchor="middle">${column(i)}</text>`;
+  for(let i=0;i<high;i++)s+=`<text x="-13" y="${i*100+56}" text-anchor="middle">${i+1}</text>`;
+  const rock=(x,y)=>`<g transform="translate(${x} ${y})"><ellipse cx="54" cy="78" rx="42" ry="11" fill="#7c5730"/><path d="M14 74L24 36L48 17L75 28L89 72Q52 88 14 74Z" fill="#8c9391"/><path d="M48 17L75 28L89 72Q74 80 60 80L55 43Z" fill="#69716f"/><path d="M24 36L48 17L55 43L34 50Z" fill="#b1b8b4"/></g>`;
+  const each=(mark,put)=>[...row].map((c,i)=>c===mark?put(...corner(i)):"").join("");
+  s+=each("#",rock);
+  s+=each("W",(x,y)=>`<g transform="translate(${x} ${y})"><ellipse cx="50" cy="53" rx="45" ry="39" fill="#8a6337"/><ellipse cx="50" cy="52" rx="39" ry="33" fill="#2f86b5"/><path d="M20 48Q35 38 50 48T80 48M30 64Q42 56 54 64T74 63" fill="none" stroke="#b5e3f3" stroke-width="4" stroke-linecap="round"/></g>`);
+  s+=each("S",(x,y)=>`<g transform="translate(${x} ${y})"><rect x="1" y="5" width="98" height="92" rx="10" fill="#d9b27c"/><g fill="#7a4d26" stroke="#1c140a" stroke-width="1.6"><path d="M2 96v-15l4-6l4 6v15z"/><path d="M11 97v-15l4-6l4 6v15z"/><path d="M20 97v-15l4-6l4 6v15z"/><path d="M72 97v-15l4-6l4 6v15z"/><path d="M81 97v-15l4-6l4 6v15z"/><path d="M90 96v-15l4-6l4 6v15z"/><path d="M1 24v-15l4-6l4 6v15z"/><path d="M10 22v-15l4-6l4 6v15z"/><path d="M19 21v-15l4-6l4 6v15z"/><path d="M28 20v-15l4-6l4 6v15z"/><path d="M64 20v-15l4-6l4 6v15z"/><path d="M73 21v-15l4-6l4 6v15z"/><path d="M82 22v-15l4-6l4 6v15z"/><path d="M91 24v-15l4-6l4 6v15z"/><path d="M1 42v-15l4-6l4 6v15z"/><path d="M1 60v-15l4-6l4 6v15z"/><path d="M1 78v-15l4-6l4 6v15z"/><path d="M91 42v-15l4-6l4 6v15z"/><path d="M91 60v-15l4-6l4 6v15z"/><path d="M91 78v-15l4-6l4 6v15z"/></g><rect x="25" y="32" width="50" height="29" fill="#e9dcc0" stroke="#1c140a" stroke-width="2.5"/><path d="M17 34L50 7L83 34Z" fill="#8a4b25" stroke="#1c140a" stroke-width="2.5" stroke-linejoin="round"/><path d="M50 41Q43 36 35 39V54Q43 50 50 56Q57 50 65 54V39Q57 36 50 41ZV56" fill="#fff" stroke="#1c140a" stroke-width="2"/><g id="sign"><rect x="4" y="104" width="92" height="20" rx="5" fill="#14271d" stroke="#b9c9b6"/><text x="50" y="119" text-anchor="middle" fill="#fff" font-size="15">Village</text></g></g>`);
+  return `<g fill="#b9c9b6" font-size="17" font-weight="600">${s}</g><g id="land"></g><g id="notes"></g><g id="men"></g><g id="raven" class="man"><path d="M-17 5Q-12-9 2-9Q5-17 13-15L21-10L13-8Q14 4 2 8L-8 9L-22 15L-13 7Z" fill="#0d1210" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M-12 4Q-3-8 6-3Q3 6-12 4Z" fill="#46534c"/><circle cx="11" cy="-11" r="1.8" fill="#fff"/></g><g id="say"></g>`;
 }
-
-function drawRow(row) {
-  const body = make("div");
-  for (const line of row.lines) {
-    body.append(make("p", line.kind, ...(line.who ? [make("b", "", line.who), " "] : []), line.text));
-    if (line.quote) body.append(make("blockquote", "", line.quote));
-  }
-  if (row.idle) body.append(make("p", "quiet", "Everyone waits."));
-  else if (row.quiet.length) body.append(make("p", "quiet", joinNames(row.quiet) + (row.quiet.length > 1 ? " wait." : " waits.")));
-  const name = row.from === row.to ? `Turn ${row.from}` : `Turns ${row.from}–${row.to}`;
-  return make("div", "turn", make("span", "", name), body);
-}
-
-function drawLog() {
-  const log = $("log"), rows = rowsUpTo(at);
-  rows.forEach((row, i) => {
-    const key = JSON.stringify(row), old = log.children[i];
-    if (old && old.key === key) return;
-    const node = drawRow(row);
-    node.key = key;
-    if (old) old.replaceWith(node); else log.append(node);
+function land(row){
+  if(row===shown)return;
+  [...row].forEach((c,i)=>{
+    if(c===shown[i])return;
+    let g=$("t"+i);
+    if(!g){g=document.createElementNS(NS,"g");g.id="t"+i;g.setAttribute("transform",`translate(${corner(i).join(" ")})`);$("land").append(g)}
+    const n=c==="H"?3:+c||0;
+    let s=n?vine(n,i,c==="H"):"";
+    if(c==="p"){s='<rect x="7" y="9" width="86" height="82" rx="8" fill="#6a4524"/>';for(let r=0;r<3;r++)for(let k=0;k<4;k++)s+=`<path d="M${20+k*20} ${38+r*24}V${20+r*24}" stroke="#e7c23f" stroke-width="5" stroke-linecap="round"/><path d="M${20+k*20} ${38+r*24}l-7-8m7 8l7-8" stroke="#8fbf4d" stroke-width="3"/>`}
+    g.innerHTML=s?`<g class="leafy${shown?" pop":""}">${s}</g>`:"";
   });
-  while (log.children.length > rows.length) log.lastChild.remove();
-  if (follow) log.scrollTop = log.scrollHeight;
+  shown=row;
 }
-
-function drawPeople(frame) {
-  $("people").replaceChildren(...frame.colonists.map(c => {
-    const items = Object.entries(c.items).map(([name, n]) => `${n} ${name}`);
-    const needs = [c.hungry && "Hungry", c.held && "Held by the vines"].filter(Boolean);
-    const card = make("div", "person", make("strong", "", c.name), `, age ${c.age}`);
-    card.append(make("p", "", `At ${c.at}, carrying ${items.length ? joinNames(items) : "nothing"}`));
-    card.append(make("p", "", `Legacy ${c.legacy}`));
-    if (needs.length) card.append(make("p", "need", needs.join(". ")));
-    return card;
-  }));
-  $("legacy").textContent = `The whole colony's legacy: ${frame.legacy}`;
+function person(name){
+  const g=document.createElementNS(NS,"g"),c=color(name),w=14+name.length*8.4;g.setAttribute("class","man");
+  g.innerHTML=`<ellipse cx="0" cy="33" rx="23" ry="7" fill="#1c140a" opacity=".45"/><g class="tie"></g><path d="M-29 14V-10L-13-27H13L29-10V22L13 36H-13L-29 22Z" fill="#1c140a"/><path d="M-26 9V-9L-12-24H12L26-9V9L12 24H-12L-26 9Z" fill="${c}" stroke="#1c140a" stroke-width="3"/><path d="M-26-9L-12-24H12L26-9L17-6L9-15H-9L-17-6Z" fill="#fff" opacity=".3"/><path d="${rune(name)}" fill="none" stroke="#1c140a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><g class="grip" fill="none" stroke="#174a26" stroke-width="6" stroke-linecap="round"><path d="M-25 26Q0 36 25 20M-24 10Q0 20 24 3"/><path d="M-25 26Q-35 8-24 10M25 20Q36 8 24 3" stroke-width="5"/></g><g class="name"><rect x="${-w/2}" y="37" width="${w}" height="21" rx="5" fill="#14271d"/><text y="53" text-anchor="middle" fill="#fff" font-size="16" font-weight="600">${esc(name)}</text></g>`;
+  $("men").append(g);return g;
 }
-
-function drawVines(vines) {
-  document.body.dataset.mood = vines.mood;
-  $("mood").textContent = MOODS[vines.mood];
-  const leaves = $("leaves"), count = Math.max(vines.tiles, vines.home);
-  while (leaves.children.length < count) leaves.append(make("i"));
-  while (leaves.children.length > count) leaves.lastChild.remove();
-  [...leaves.children].forEach((leaf, i) => leaf.classList.toggle("held", i < vines.tiles));
-  $("counts").textContent = `They hold ${vines.tiles} tiles, and call ${vines.home} home. ` +
-    `They tremble at ${vines.trembles_at} and fight at ${vines.fights_at}. Only you can see this.`;
-}
-
-function drawState() {
-  const newest = at === frames.length - 1;
-  let text = playing ? "Playing" : "Paused";
-  if (newest && run.error) text = `Stopped by an error: ${run.error}`;
-  else if (newest && !run.running) text = "The run is over";
-  else if (newest && playing && run.choosing) text = `${run.choosing.name} is choosing, ${run.choosing.seconds} s`;
-  if (!contact) text = "Lost contact. Is the command still running in the terminal?";
-  $("state").textContent = text;
-  const over = newest && !run.running;
-  $("play").textContent = over ? "Play again" : playing ? "Pause" : "Play";
-}
-
-function draw() {
-  const frame = frames[at];
-  $("about").textContent = `Turn ${frame.turn} of ${run.last_turn}, seed ${run.seed}, ${run.title}`;
-  $("seek").max = frames.at(-1).turn;
-  $("seek").value = frame.turn;
-  drawVines(frame.vines);
-  drawPeople(frame);
-  drawLog();
-  drawState();
-}
-
-function show(index) {
-  at = index;
-  shownAt = performance.now();
-  draw();
-}
-
-function tick() {
-  if (!run || !playing || at >= frames.length - 1) return;
-  const wait = $("pace").value / frames[at].colonists.length;
-  if (performance.now() - shownAt >= wait) show(at + 1);
-}
-
-async function poll() {
-  try {
-    const answer = await fetch(`/frames?after=${frames.length}`);
-    if (!answer.ok) throw new Error(answer.status);
-    const {frames: news, ...rest} = await answer.json();
-    if (run && run.id !== rest.id) return location.reload();
-    const first = !run;
-    contact = true;
-    run = rest;
-    frames.push(...news);
-    // A finished run replays from the start. A live one opens at the present.
-    if (first) show(run.running ? frames.length - 1 : 0);
-    else {
-      $("seek").max = frames.at(-1).turn;
-      drawState();
-    }
-  } catch (error) {
-    contact = false;
-    if (run) drawState();
-    else $("state").textContent = "No answer from the colony. Is the command still running in the terminal?";
+function draw(){
+  const {turn,colonists:people,vines,clues,finals,library,raven,say}=frames[at],alive=people.map(p=>p.name);
+  land(frames[at].land.join(""));
+  $("notes").innerHTML=clues.map(k=>{const [x,y]=place(k);return `<g transform="translate(${x+72} ${y+8}) rotate(8)"><path d="M0 0H15L21 6V25H0Z" fill="#fffbe6" stroke="#4d3517" stroke-width="2"/><path d="M4 11H16M4 17H14" stroke="#4d3517" stroke-width="2"/></g>`}).join("")+finals.map(([n,k],i)=>{
+    const [x,y]=place(k),j=finals.slice(0,i).filter(l=>l[1]===k).length;
+    return `<g transform="translate(${x+5+j%3*31} ${y+5+(j/3|0)*28})"><title>Final note of ${esc(n)}</title><rect x="3" y="3" width="25" height="19" fill="#fffbe6" stroke="#1c140a" stroke-width="2"/><rect width="7" height="25" rx="3.5" fill="#fff" stroke="#1c140a" stroke-width="2"/><rect x="24" width="7" height="25" rx="3.5" fill="#fff" stroke="#1c140a" stroke-width="2"/><rect x="11" y="2" width="9" height="21" fill="${color(n)}" stroke="#1c140a" stroke-width="2"/></g>`}).join("");
+  for(const n in men)if(!alive.includes(n)){men[n].remove();delete men[n]}
+  const spots={};
+  people.forEach(p=>{
+    const same=people.filter(q=>q.at===p.at),k=same.indexOf(p),n=same.length,[x,y]=place(p.at),inside=p.at===village;
+    const dx=inside?(k-(n-1)/2)*(n>3?23:31):n<2?0:n===2?[-24,24][k]:n===3?[-28,28,0][k]:[-27,27,-27,27][k];
+    const dy=inside?35:n<2?0:n===2?[-15,13][k]:n===3?[-25,-9,26][k]:[-25,-25,26,26][k];
+    const size=inside?(n>3?.4:.52):n<2?1:n===2?.78:n===3?.62:.55;
+    const g=men[p.name]||(men[p.name]=person(p.name)),spot=spots[p.name]=[x+50+dx,y+42+dy];
+    g.style.transform=`translate(${spot[0]}px,${spot[1]}px) scale(${size})`;
+    g.querySelector(".name").style.display=inside?"none":"";g.querySelector(".grip").style.display=p.held?"":"none";
+  });
+  const [rx,ry]=place(raven),perch=raven===village;
+  $("raven").style.transform=`translate(${rx+(perch?74:80)}px,${ry+(perch?2:16)}px)`;
+  $("say").innerHTML=say?bubble(say[1],...spots[say[0]]):"";
+  $("vines").textContent={calm:"The vines are calm",trembling:"The vines are trembling",fighting:"The vines are fighting"}[vines];
+  $("count").textContent=`The library holds ${library} note${library===1?"":"s"}`;
+  $("people").innerHTML=people.map(p=>{
+    const bag=Object.entries(p.items).map(([item,n])=>`${n} ${esc(item)}`).join(", ");
+    const near=people.filter(q=>q!==p&&q.at===p.at).map(q=>esc(q.name));
+    return `<div class="p"><svg viewBox="-29 -27 58 54" width="32" height="30"><path d="M-26 9V-9L-12-24H12L26-9V9L12 24H-12L-26 9Z" fill="${color(p.name)}"/><path d="${rune(p.name)}" fill="none" stroke="#1c140a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>${esc(p.name)}</b>, age ${p.age}<p class="role">${esc(p.role)}</p><p>${p.held?"Held by the vines":p.hungry?"Hungry":bag?"Carrying "+bag:"Carrying nothing"}</p>${near.length?`<p>Sees ${near.join(" and ")}</p>`:""}</div></div>`}).join("");
+  let html="",last=0;
+  for(let i=Math.max(0,at-8);i<=at;i++){
+    if(frames[i].turn!==last)html+=`<small>Turn ${last=frames[i].turn}</small>`;
+    for(const {who,text,quote} of frames[i].lines)html+=`<p class="${i===at?"now":""}">${who?`<b>${esc(who)}</b> `:""}${esc(text)}${quote?`<q>${esc(quote)}</q>`:""}</p>`;
   }
-  setTimeout(poll, 1000);
+  $("log").innerHTML=html;
+  $("turn").textContent="Turn "+turn;$("seek").value=at;
+  status();
 }
-
-$("play").onclick = () => {
-  if (!run) return;
-  if (at === frames.length - 1 && !run.running) {
-    playing = follow = true;
-    return show(0);
+function bubble(text,px,py){
+  const rows=[""];for(const w of text.split(/\s+/))(rows.at(-1)+w).length>25&&rows.at(-1)?rows.push(w+" "):rows[rows.length-1]+=w+" ";
+  if(rows.length>6){rows.length=6;rows[5]=rows[5].trim()+"…"}
+  const W=Math.min(wide*100-8,Math.max(...rows.map(r=>r.length))*9.6+30),H=rows.length*25+20,bx=Math.max(4,Math.min(wide*100-4-W,px-36));
+  // Near the top edge there is no room above the speaker, so it goes below.
+  const up=py-58-H>-26,by=up?py-58-H:py+74,tip=up?by+H+15:by-15,base=up?by+H-3:by+3;
+  return `<path d="M${px-9} ${base}L${px} ${tip}L${px+11} ${base}Z" fill="#fff" stroke="#1c140a" stroke-width="3"/><rect x="${bx}" y="${by}" width="${W}" height="${H}" rx="13" fill="#fff" stroke="#1c140a" stroke-width="3"/><rect x="${px-7}" y="${up?by+H-6:by}" width="16" height="6" fill="#fff"/>`+rows.map((r,i)=>`<text x="${bx+15}" y="${by+30+i*25}" fill="#1c140a" font-size="20">${esc(r.trim())}</text>`).join("");
+}
+function status(){
+  const newest=at===frames.length-1,c=run.choosing;
+  $("tag").textContent=!contact?"Lost contact. Is the command still running?"
+    :newest&&run.error?"Stopped by an error: "+run.error
+    :newest&&!run.running?"The run is over"
+    :newest&&c?`${c.name} is choosing, ${c.seconds} s`:"";
+  $("play").textContent=playing&&(run.running||!newest)?"Pause":"Play";
+}
+function go(i){at=Math.max(0,Math.min(frames.length-1,i));since=performance.now();draw()}
+function stop(){playing=false;status()}
+function tick(){
+  if(!playing)return;
+  if(at>=frames.length-1){if(!run.running)stop();return}
+  if(performance.now()-since>=$("pace").value*(frames[at].say?3:1))go(at+1);
+}
+$("play").onclick=()=>{if(!run)return;if(playing)return stop();playing=true;if(at>=frames.length-1&&!run.running)go(0);status()};
+$("seek").oninput=e=>{if(run){playing=false;go(+e.target.value)}};
+$("full").onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();p?.catch(()=>{$("tag").textContent="Full screen isn't allowed here"})};
+addEventListener("keydown",e=>{if(/SELECT|INPUT|BUTTON/.test(e.target.tagName))return;if(e.key===" "){e.preventDefault();$("play").click()}if(!run)return;if(e.key==="ArrowRight"){playing=false;go(at+1)}if(e.key==="ArrowLeft"){playing=false;go(at-1)}});
+async function poll(){
+  try{
+    const answer=await fetch("/frames?after="+frames.length);
+    if(!answer.ok)throw new Error(answer.status);
+    const {frames:news,...rest}=await answer.json(),first=!run;
+    if(run&&run.id!==rest.id)return location.reload();
+    contact=true;run=rest;frames.push(...news);
+    for(const f of news)for(const p of f.colonists)names.includes(p.name)||names.push(p.name);
+    $("seek").max=frames.length-1;
+    if(first){
+      const rows=frames[0].land,row=rows.join(""),[x,y]=(wide=rows[0].length,high=rows.length,corner(row.indexOf("S")));
+      village=column(x/100)+(y/100+1);
+      $("map").setAttribute("viewBox",`-26 -26 ${wide*100+52} ${high*100+56}`);
+      $("map").innerHTML=ground(row);$("about").textContent=`${run.title}, seed ${run.seed}`;
+      // A finished run waits for Play. A live one opens at the present.
+      playing=run.running;go(playing?frames.length-1:0);
+    }else status();
+  }catch(error){
+    contact=false;
+    if(run)status();else $("vines").textContent="No answer. Is the command still running?";
   }
-  playing = !playing;
-  shownAt = performance.now();
-  drawState();
-};
-$("seek").oninput = event => {
-  if (!run) return;
-  follow = true;
-  // The last frame of the chosen turn, so that the whole turn is visible.
-  show(frames.findLastIndex(frame => frame.turn <= Number(event.target.value)));
-};
-$("log").onscroll = () => {
-  const log = $("log");
-  follow = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-  $("latest").hidden = follow;
-};
-$("latest").onclick = () => {
-  follow = true;
-  $("log").scrollTop = $("log").scrollHeight;
-};
-setInterval(tick, 50);
+  setTimeout(poll,1000);
+}
+setInterval(tick,50);
 poll();
+}
 </script>
 </body>
 </html>
