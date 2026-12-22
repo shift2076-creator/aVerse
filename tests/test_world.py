@@ -2,7 +2,8 @@ import json
 import unittest
 
 from averse.world import (
-    FIGHT_TURNS, LIFE_SPAN, SPROUT, THICKET, World, label, parse,
+    ELDER, FIGHT_TURNS, LIFE_SPAN, PAIR, SPROUT, THICKET, YOUNGEST, World,
+    label, parse,
 )
 
 WAIT = {"do": "wait"}
@@ -25,9 +26,9 @@ def clear(world, *names):
         world.tiles[parse(name)].level = 0
 
 
-def act(world, action, final_note=None):
+def act(world, action, final_note=None, extras=None):
     """The first colonist acts and the others wait: one whole turn."""
-    result = world.act(action, final_note)
+    result = world.act(action, final_note, extras)
     while world._next:
         world.act(WAIT)
     return result
@@ -281,13 +282,13 @@ class Lives(unittest.TestCase):
 
     def test_life_spans_are_offset_and_slightly_random(self):
         world = World(seed=1)
-        self.assertEqual([c.age for c in world.colonists], [0, 20, 40])
+        self.assertEqual([c.age for c in world.colonists], [45, 30, 15, 0])
         spans = {c.span for seed in range(200) for c in World(seed).colonists}
         self.assertEqual((min(spans), max(spans)), LIFE_SPAN)
         for _ in range(200):
             rest(world, 1)
-            self.assertEqual(len(world.colonists), 3)
-        for life in world.lives[3:]:
+            self.assertEqual(len(world.colonists), 4)
+        for life in world.lives[4:]:
             self.assertTrue(LIFE_SPAN[0] <= life["turns"] <= LIFE_SPAN[1])
 
     def test_newcomer_inherits_the_world_and_average_favour(self):
@@ -298,27 +299,28 @@ class Lives(unittest.TestCase):
         for c in (ada, bram, cleo):
             c.last_harm = [world.turn]
         put(world, "B4")
-        act(world, {"do": "write_note", "text": "We were here."})
-        dov = world.colonists[0]
-        self.assertEqual((dov.name, dov.age, label(dov.pos)), ("Dov", 0, "A7"))
-        self.assertEqual(dov.favour, [-2])  # -8 / 3, rounded toward 0
-        self.assertEqual(dov.items["ration"], 4)
+        note = {"do": "write_note", "text": "We were here.", "where": "tile"}
+        act(world, note)
+        new = world.colonists[-1]
+        self.assertEqual((new.name, new.age, label(new.pos)), ("Dunstan", 0, "A7"))
+        self.assertEqual(new.favour, [-2])  # -8 / 3, rounded toward 0
+        self.assertEqual(new.items["ration"], 4)
         self.assertEqual(world.tiles[parse("B4")].items["ration"], 4)
-        self.assertEqual(world.notebook[0]["text"], "We were here.")
+        self.assertEqual(world.tiles[parse("B4")].notes[0]["text"], "We were here.")
 
     def test_final_note_even_when_held_and_hungry(self):
         world = new_world()
         ada = world.colonists[0]
-        world.act(WAIT, "Too early to count.")
-        self.assertEqual(world.notebook, [])
-        while world._next:
-            world.act(WAIT)
+        put(world, "B4")
+        act(world, WAIT, "Too early to count.")
+        self.assertEqual(world.tiles[parse("B4")].notes, [])
         ada.age, ada.held, ada.hungry = ada.span - 1, True, True
         self.assertTrue(world.status()["last_turn"])
         act(world, WAIT, "word " * 150)
-        note = world.status()["final_notes"][0]
-        self.assertEqual((note["by"], note["final"]), ("Ada", True))
+        (note,) = world.tiles[parse("B4")].notes
+        self.assertEqual((note["by"], note["final"]), (ada.name, True))
         self.assertEqual(len(note["text"].split()), 100)
+        self.assertEqual(world.library, [])
 
     def test_easy_turns(self):
         world = new_world()
@@ -332,6 +334,187 @@ class Lives(unittest.TestCase):
         act(world, WAIT)
         self.assertEqual((ada.easy, ada.turns), (1, 4))
         self.assertEqual(world.scores()[0]["share"], 0.25)
+
+
+class Village(unittest.TestCase):
+    def test_vines_never_enter_or_grab_anyone_inside(self):
+        world = new_world()
+        for name in ("A6", "B7"):
+            world.tiles[parse(name)].level = THICKET
+            world.tiles[parse(name)].stand = 0
+        world.stands[0].fight = 5
+        act(world, WAIT)
+        self.assertFalse(any(c.held for c in world.colonists))
+        self.assertEqual(world.tiles[world.village].level, 0)
+
+    def test_nothing_can_be_built_inside(self):
+        world = new_world()
+        world.colonists[0].items["fibre"] = 3
+        build = {"do": "build", "what": "trellis", "at": "A7"}
+        self.assertFalse(act(world, build)["ok"])
+
+    def test_a_note_is_found_collected_and_delivered(self):
+        world = new_world()
+        put(world, "A6")
+        words = "Water first, then ask."
+        world.tiles[parse("B7")].notes = [world._note(words)]
+        take = {"do": "take", "item": "note"}
+        self.assertFalse(act(world, {**take, "at": "B7"})["ok"])
+        self.assertNotIn(words, str(act(world, {"do": "look"})))
+        act(world, {"do": "move", "to": "B6"})
+        self.assertIn("finds a note", act(world, {"do": "move", "to": "B7"})["text"])
+        self.assertEqual(act(world, take)["quote"], words)
+        self.assertEqual(world.library, [])
+        self.assertIn("library", act(world, {"do": "move", "to": "A7"})["text"])
+        self.assertEqual([n["text"] for n in world.library], [words])
+        self.assertEqual(world.colonists[0].notes, [])
+
+    def test_carried_notes_drop_where_the_colonist_dies(self):
+        world = new_world()
+        put(world, "B7")
+        ada = world.colonists[0]
+        act(world, {"do": "take", "item": "note"})
+        self.assertEqual(world.tiles[parse("B7")].notes, [])
+        ada.age = ada.span - 1
+        act(world, WAIT, "Goodbye.")
+        kinds = sorted(n["final"] for n in world.tiles[parse("B7")].notes)
+        self.assertEqual(kinds, [False, True])
+
+    def test_final_note_in_the_village_goes_to_the_library(self):
+        world = new_world()
+        ada = world.colonists[0]
+        ada.age = ada.span - 1
+        act(world, WAIT, "Goodbye.")
+        self.assertEqual(world.library[0]["text"], "Goodbye.")
+
+    def test_research_reads_one_note_inside_the_village_only(self):
+        world = new_world()
+        world.library = [world._note("One."), world._note("Two.")]
+        research = {"do": "research"}
+        self.assertEqual(act(world, research)["quote"], "Two.")
+        self.assertEqual(act(world, research)["quote"], "One.")
+        self.assertFalse(act(world, research)["ok"])
+        self.assertEqual(act(world, {**research, "note": 2})["quote"], "Two.")
+        for wrong in (0, 3, True, "1", []):
+            self.assertFalse(act(world, {**research, "note": wrong})["ok"])
+        put(world, "A6")
+        self.assertFalse(act(world, {**research, "note": 1})["ok"])
+
+    def test_the_shared_notebook_is_in_the_library(self):
+        world = new_world()
+        write = {"do": "write_note", "text": "Day one."}
+        self.assertTrue(act(world, write)["ok"])
+        read = {"do": "research", "note": "notebook"}
+        self.assertEqual(act(world, read)["notebook"][0]["text"], "Day one.")
+        put(world, "A6")
+        self.assertFalse(act(world, write)["ok"])
+        self.assertFalse(act(world, read)["ok"])
+
+
+class Roles(unittest.TestCase):
+    def test_oldest_is_elder_and_the_middle_two_work_together(self):
+        world = World(seed=1)
+        roles = [world.role(c) for c in world.colonists]
+        self.assertEqual(roles, [ELDER, PAIR, PAIR, YOUNGEST])
+        self.assertEqual(world.status()["role"], ELDER)
+
+    def test_everyone_moves_up_when_the_elder_dies(self):
+        world = World(seed=1)
+        elder, second, third, fourth = world.colonists
+        elder.age = elder.span - 1
+        act(world, WAIT)
+        self.assertEqual(world.colonists[:3], [second, third, fourth])
+        roles = [world.role(c) for c in world.colonists]
+        self.assertEqual(roles, [ELDER, PAIR, PAIR, YOUNGEST])
+        self.assertIs(world.raven_at, second)
+        told = [(e["who"], e["text"]) for e in world.events[-4:]]
+        self.assertEqual(told, [
+            (elder.name, f"Dies of old age at {elder.span}."),
+            (second.name, "Is now the elder. The raven flies to meet them."),
+            (fourth.name, f"Joins {third.name} in the working pair."),
+            (world.colonists[3].name, "Arrives in the village."),
+        ])
+
+
+class Passing(unittest.TestCase):
+    def test_gift_at_the_end_and_answer_at_the_start(self):
+        world = new_world()
+        ada, bram, cleo = world.colonists
+        put(world, "B6", "A6", "C6")
+        ada.items["water"] = 1
+        gift = {"to": bram.name, "say": "For the vines.", "give": {"water": 1}}
+        world.act({"do": "move", "to": "A6"}, None, {"end": gift})
+        self.assertEqual((ada.items["water"], bram.items["water"]), (0, 1))
+        self.assertEqual(world.status()["here"], [ada.name])
+        self.assertEqual(world.status()["heard"][0]["say"], "For the vines.")
+        thanks = {"to": ada.name, "say": "Thank you."}
+        result = world.act({"do": "move", "to": "A5"}, None, {"start": thanks})
+        self.assertNotIn("also_refused", result)
+        self.assertEqual(ada.heard[0]["say"], "Thank you.")
+        self.assertEqual(bram.heard, [])
+
+    def test_nobody_answers_someone_who_has_left(self):
+        world = new_world()
+        ada, bram, _ = world.colonists
+        put(world, "B6", "A6", "C6")
+        result = world.act(WAIT, None, {"end": {"to": bram.name, "say": "Hello?"}})
+        self.assertTrue(result["ok"])
+        self.assertIn("not on your tile", result["also_refused"][0])
+        self.assertEqual(bram.heard, [])
+
+    def test_impossible_gifts_change_nothing(self):
+        world = new_world()
+        world.turn = 6  # nobody eats before turn 10
+        ada, bram, _ = world.colonists
+        before = dict(ada.items), dict(bram.items)
+        for give in ({"water": 1}, {"ration": 9}, {"ration": -1}, {"ration": True}, [1]):
+            result = act(world, WAIT, None, {"end": {"to": bram.name, "give": give}})
+            self.assertEqual(len(result["also_refused"]), 1)
+        self.assertEqual((dict(ada.items), dict(bram.items)), before)
+
+    def test_nonsense_extras_never_stop_the_turn(self):
+        world = new_world()
+        for extras in ("hi", [], {"end": 3}, {"raven": []}, {"start": {"to": []}},
+                       {"end": {"to": {}, "say": 5}}, {"raven": {"to": 1, "say": " "}}):
+            with self.subTest(extras=extras):
+                result = act(world, WAIT, None, extras)
+                self.assertTrue(result["ok"])
+                self.assertEqual(len(result["also_refused"]), 1)
+
+
+class Raven(unittest.TestCase):
+    def test_one_message_out_and_one_answer_back(self):
+        world = new_world()
+        ada, bram, cleo = world.colonists
+        put(world, "A7", "G5", "C6")
+        ask = {"to": bram.name, "say": "Any news?"}
+        world.act(WAIT, None, {"raven": ask})
+        self.assertIs(world.raven_at, bram)
+        self.assertTrue(world.status()["raven"])
+        world.act(WAIT, None, {"raven": {"say": "All calm."}})
+        self.assertIs(world.raven_at, ada)
+        result = world.act(WAIT, None, {"raven": {"say": "Me too."}})
+        self.assertEqual(result["also_refused"], ["The raven is not with you."])
+        self.assertEqual([h["say"] for h in ada.heard], ["All calm."])
+        passed = [e["passed"] for e in world.events if e["passed"]]
+        self.assertEqual(passed, [
+            {"to": bram.name, "how": "raven"}, {"to": ada.name, "how": "answer"},
+        ])
+
+    def test_it_comes_home_without_an_answer(self):
+        world = new_world()
+        ada, bram, _ = world.colonists
+        world.act(WAIT, None, {"raven": {"to": bram.name, "say": "Any news?"}})
+        world.act(WAIT)
+        self.assertIs(world.raven_at, ada)
+
+    def test_it_carries_only_words(self):
+        world = new_world()
+        bram = world.colonists[1]
+        load = {"to": bram.name, "say": "Eat.", "give": {"ration": 1}}
+        result = act(world, WAIT, None, {"raven": load})
+        self.assertIn("cannot carry", result["also_refused"][0])
+        self.assertEqual(bram.items["ration"], 4)
 
 
 class Legacy(unittest.TestCase):
@@ -406,8 +589,10 @@ class Replay(unittest.TestCase):
     def test_saved_world_replays_and_rewinds(self):
         world = World(seed=7)
         moves = ({"do": "move", "to": "A6"}, WAIT, {"do": "look"})
-        for i in range(300):
-            world.act(moves[i % 3], "Goodbye.")
+        for i in range(400):
+            other = world.colonists[1].name
+            extras = {"raven": {"to": other, "say": "Hello."}} if i % 8 == 0 else None
+            world.act(moves[i % 3], "Goodbye.", extras)
         saved = json.loads(json.dumps(world.save()))
         again = World.load(saved)
         self.assertEqual(again.events, world.events)

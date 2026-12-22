@@ -1,7 +1,7 @@
 """The 7 x 7 map of the first colony.
 
 Legend: a digit is a vine tile and its home level, H is the heart of the
-stand, W the spring, # rock, S the start tile and . bare soil.
+stand, W the spring, # rock, V the village and . bare soil.
 """
 
 GRID = (
@@ -11,7 +11,7 @@ GRID = (
     "..W....",
     ".#..#..",
     ".......",
-    "S......",
+    "V......",
 )
 
 OPENING_CLUE = "The vines keep count."

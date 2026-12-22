@@ -3,12 +3,12 @@
 These scripts know the true rules. They are a yardstick, not agents.
 """
 
-from averse.world import FAVOUR_LIMIT, FOODS, THICKET, distance, label, parse
+from averse.world import ELDER, FAVOUR_LIMIT, FOODS, THICKET, distance, label, parse
 
 VAULT = parse("F3")
 # The cheapest tiles that corner the stand. The vault tile comes last.
 CUTS = [parse(name) for name in ("D3", "D2", "D1", "E3", "E2", "E1", "F3")]
-PLOTS = [parse(name) for name in ("A5", "A6", "B6")]
+PLOTS = [parse(name) for name in ("A5", "A6", "B6", "C6")]
 
 WAIT = {"do": "wait"}
 
@@ -57,8 +57,10 @@ def befriend(world):
             return do_beside(world, vines, {"do": "give", "item": "water"})
         springs = [p for p, t in world.tiles.items() if t.kind == "water"]
         return do_beside(world, springs, {"do": "take", "item": "water"})
-    if food(c) < 3 and not world.cornered():
-        ripe = [p for p in vines if world.has_fruit(world.tiles[p])]
+    ripe = [p for p in vines if world.has_fruit(world.tiles[p])]
+    # Stock up while the fruit is in reach, for the walk to the village.
+    enough = 5 if any(distance(c.pos, p) == 1 for p in ripe) else 3 - bool(c.notes)
+    if food(c) < enough and not world.cornered():
         return do_beside(world, ripe, {"do": "take", "item": "fruit"})
     return WAIT
 
@@ -75,7 +77,7 @@ def push_back(world):
             left = [VAULT]
         return do_beside(world, left, {"do": "cut"})
     if world.cornered():
-        return walk(world, {world.start}) or WAIT
+        return walk(world, {world.village}) or WAIT
     ripe = [
         p for p, t in tiles.items()
         if t.building == "plot" and world.turn >= t.fruit_turn
@@ -98,9 +100,47 @@ FINAL_NOTES = {
 }
 
 
+RAVEN_EVERY = 10
+
+
+def choose(world, way):
+    """A colonist's whole turn: the action, a final note and the free extras."""
+    c = world.current
+    at_peace = not world.cornered() and not c.hungry
+    if at_peace and food(c) > 1 and world.tiles[c.pos].notes:
+        action = {"do": "take", "item": "note"}
+    else:
+        action = LIVES[way](world)
+        if action == WAIT and at_peace:
+            if c.notes:
+                action = walk(world, {world.village}) or WAIT
+            elif c.pos == world.village and len(c.read) < len(world.library):
+                action = {"do": "research"}
+    return action, FINAL_NOTES[way], talk(world, c)
+
+
+def talk(world, c):
+    """The elder asks for news now and then, and the hungry are fed."""
+    extras = {}
+    hungry = [o for o in world.company(c) if o.hungry and not food(o)]
+    if hungry and food(c) > 1:
+        gift = next(f for f in FOODS if c.items[f])
+        extras["start"] = {"to": hungry[0].name, "give": {gift: 1}}
+    if world.role(c) == ELDER:
+        others = world.colonists[1:]
+        if others and world.turn % RAVEN_EVERY == 0:
+            other = others[world.turn // RAVEN_EVERY % len(others)]
+            extras["raven"] = {"to": other.name, "say": "How are the vines?"}
+    elif world.raven_with == c.name:
+        mood = "trembling" if world.trembling() else "calm"
+        mood = "fighting" if world.cornered() else mood
+        extras["raven"] = {"say": f"The vines are {mood}."}
+    return extras or None
+
+
 def play(world, way, turns):
     """Let every colonist follow one way of life for a number of turns."""
     last = world.turn + turns
     while world.turn < last:
-        world.act(LIVES[way](world), FINAL_NOTES[way])
+        world.act(*choose(world, way))
     return world

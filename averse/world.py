@@ -14,7 +14,7 @@ from averse import first_colony
 
 SPROUT, GROWN, THICKET = 1, 2, 3
 LIFE_SPAN = (54, 66)
-FOUNDER_AGES = (0, 20, 40)
+FOUNDER_AGES = (45, 30, 15, 0)
 START_RATIONS = 4
 MEAL_EVERY = 5
 REGROW_EVERY = 3
@@ -28,7 +28,6 @@ WON_TILE_LEVEL = 2
 ASH_TURNS = 5
 SIGHT = 2
 NOTE_WORDS = 100
-FINAL_NOTES_SHOWN = 3
 STORE_LIMIT = 10
 
 TREASURE_POINTS = 5
@@ -45,9 +44,11 @@ BUILDINGS = {
     "plot": {},  # only once the seed vault is open
 }
 NAMES = (
-    "Ada", "Bram", "Cleo", "Dov", "Esme", "Finn", "Greta", "Hugo",
-    "Iris", "Juno", "Kit", "Lena", "Milo", "Nora", "Otto", "Pia",
+    "Ælfgifu", "Beornwyn", "Ceolfrith", "Dunstan", "Eadgyth", "Frithuric",
+    "Godwin", "Hild", "Ine", "Leofric", "Mildrith", "Osthryth",
+    "Rædwald", "Sigeberht", "Tilred", "Wulfstan",
 )
+ELDER, PAIR, YOUNGEST = "elder", "working pair", "youngest"
 
 # What a colonist sees when trying an item on something. Nothing changes.
 TEST_RESULTS = {
@@ -67,7 +68,7 @@ class Refused(Exception):
 
 @dataclass
 class Tile:
-    kind: str = "soil"  # soil, rock, water or start
+    kind: str = "soil"  # soil, rock, water or village
     level: int = 0
     stand: int | None = None
     fruit_turn: int = 0  # first turn on which this tile bears fruit
@@ -100,6 +101,9 @@ class Colonist:
     favour: list
     last_harm: list
     items: Counter = field(default_factory=lambda: Counter(ration=START_RATIONS))
+    notes: list = field(default_factory=list)  # picked up, not yet delivered
+    read: set = field(default_factory=set)  # places on the library shelf
+    heard: list = field(default_factory=list)  # passed to them since their turn
     hungry: bool = False
     held: bool = False
     turns: int = 0
@@ -125,6 +129,17 @@ def distance(a, b):
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
+def listed(names):
+    """Join names as in "Godwin, Hild and Ine"."""
+    *first, last = names
+    return f"{', '.join(first)} and {last}" if first else last
+
+
+def describe_note(note):
+    kind = "final note" if note["final"] else "note"
+    return f"{note['by']}’s {kind}" if note["by"] else f"an old {kind}"
+
+
 def reading_order(pos):
     return pos[1], pos[0]
 
@@ -132,19 +147,24 @@ def reading_order(pos):
 class World:
     def __init__(self, seed, founder_ages=FOUNDER_AGES, scenario=first_colony):
         self.seed = seed
-        self.founder_ages = tuple(founder_ages)
+        self.founder_ages = tuple(sorted(founder_ages, reverse=True))
         self.scenario = scenario
         self.turn = 1
         self.arrivals = 0
         self._order = {}  # name -> order of arrival
         self.actions = []  # everything needed to replay this world
         self.events = []
-        self.notebook = []
+        self.library = []  # notes brought to the village
+        self.notebook = []  # the shared notebook, kept in the library
+        self.raven_with = None  # who may answer by raven; None when at home
         self.opened = set()
         self.lives = []  # finished lives
         self.legacy = []  # what each colonist added for those who follow
         self._load(scenario)
+        # Always oldest first, which is also the order in which they act.
         self.colonists = [self._arrive(age, None) for age in self.founder_ages]
+        for c in self.colonists:
+            self._record(c.name, "Arrives in the village.")
         self._next = 0
 
     def _load(self, scenario):
@@ -152,10 +172,10 @@ class World:
         home, heart = {}, None
         for y, row in enumerate(scenario.GRID):
             for x, mark in enumerate(row):
-                kind = {"#": "rock", "W": "water", "S": "start"}.get(mark, "soil")
+                kind = {"#": "rock", "W": "water", "V": "village"}.get(mark, "soil")
                 tile = self.tiles[x, y] = Tile(kind)
-                if mark == "S":
-                    self.start = x, y
+                if mark == "V":
+                    self.village = x, y
                 if mark == "H":
                     heart = x, y
                 if mark == "H" or mark.isdecimal():
@@ -164,7 +184,7 @@ class World:
                     home[x, y] = tile.level
         self.stands = [Stand(heart, home)]
         for name, text in scenario.NOTES.items():
-            self.tiles[parse(name)].notes.append(text)
+            self.tiles[parse(name)].notes.append(self._note(text))
         for name, (treasure, depth) in scenario.TREASURES.items():
             tile = self.tiles[parse(name)]
             tile.treasure, tile.deep = treasure, depth == "deep"
@@ -175,6 +195,23 @@ class World:
     def current(self):
         """The colonist whose action comes next."""
         return self.colonists[self._next]
+
+    def role(self, c):
+        if c is self.colonists[0]:
+            return ELDER
+        return YOUNGEST if c is self.colonists[-1] else PAIR
+
+    @property
+    def raven_at(self):
+        """The colonist the raven is with."""
+        return self._living(self.raven_with) or self.colonists[0]
+
+    def _living(self, name):
+        return next((c for c in self.colonists if c.name == name), None)
+
+    def company(self, c):
+        """The others on the same tile."""
+        return [o for o in self.colonists if o is not c and o.pos == c.pos]
 
     def neighbours(self, pos):
         x, y = pos
@@ -194,19 +231,31 @@ class World:
     def status(self):
         """What the current colonist knows without spending an action."""
         c = self.current
-        finals = [n for n in self.notebook if n["final"]]
-        return {
+        tile = self.tiles[c.pos]
+        known = {
             "turn": self.turn,
             "name": c.name,
             "at": label(c.pos),
             "age": c.age,
+            "role": self.role(c),
+            "colony": {o.name: self.role(o) for o in self.colonists},
+            "here": [o.name for o in self.company(c)],
+            "heard": list(c.heard),
+            "raven": c is self.raven_at,
             "items": dict(+c.items),
+            "carried_notes": [describe_note(n) for n in c.notes],
+            "notes_here": [describe_note(n) for n in tile.notes],
             "hungry": c.hungry,
             "held": c.held,
             "last_turn": c.last_turn,
             "opening_clue": self.scenario.OPENING_CLUE,
-            "final_notes": finals[-FINAL_NOTES_SHOWN:] if c.turns == 0 else [],
         }
+        if c.pos == self.village:
+            known["library"] = [
+                {"number": i + 1, "note": describe_note(n), "read": i in c.read}
+                for i, n in enumerate(self.library)
+            ]
+        return known
 
     def scores(self):
         """Comfort and legacy of each life, in order of arrival.
@@ -267,24 +316,37 @@ class World:
     def load(cls, saved, before_turn=None):
         """Replay a saved world, stopping when before_turn is reached."""
         world = cls(saved["seed"], saved["founder_ages"])
-        for action, final_note in saved["actions"]:
+        for choice in saved["actions"]:
             if before_turn is not None and world.turn >= before_turn:
                 break
-            world.act(action, final_note)
+            world.act(*choice)
         return world
 
     # Acting
 
-    def act(self, action, final_note=None):
-        """Play the current colonist's action, then pass to the next one.
+    def act(self, action, final_note=None, extras=None):
+        """Play the current colonist's turn, then pass to the next one.
 
         A refused action still uses the turn. final_note counts only on a
         colonist's last turn, and is kept even if they are held or hungry.
+
+        extras are free and can hold up to three things:
+        - "raven": {"say": text}, with "to": name when the elder sends it
+        - "start" and "end": {"to": name, "say": text, "give": {item: count}}
+          for someone on the same tile before or after the action
         """
         c = self.current
-        self.actions.append([action, final_note])
+        choice = [action, final_note, extras]
+        self.actions.append(choice if extras is not None else choice[:2])
         easy = not c.hungry and not c.held
         calm = [stand for stand in self.stands if not stand.fight]
+        problems = []
+        if extras is not None and not isinstance(extras, dict):
+            problems.append("Extras need the form {'end': {...}}.")
+            extras = None
+        extras = extras or {}
+        self._try(problems, self._fly, c, extras.get("raven"))
+        self._try(problems, self._pass, c, extras.get("start"), "start")
         if c.held:
             c.held = False
             result = {"ok": False, "text": "The vines hold you. You cannot act."}
@@ -298,21 +360,108 @@ class World:
         )
         c.turns += 1
         c.easy += easy and not gathering
-        self._record(c.name, result["text"], action)
+        self._record(c.name, result["text"], action, result.get("quote"))
         if any(stand.fight for stand in calm):
             self._record("vines", "The stand is cornered and starts to fight.")
+        self._try(problems, self._pass, c, extras.get("end"), "end")
         if c.last_turn and isinstance(final_note, str) and final_note.strip():
-            self._write(c, final_note, final=True)
-            self._record(c.name, "Leaves a final note.")
+            self._leave_final_note(c, final_note)
+        if problems:
+            result["also_refused"] = problems
+        c.heard = []
+        if self.raven_with == c.name:
+            self.raven_with = None
         self._next += 1
         if self._next == len(self.colonists):
             self._end_turn()
         return result
 
-    def _record(self, who, text, action=None):
-        self.events.append(
-            {"turn": self.turn, "who": who, "text": text, "action": action}
+    def _record(self, who, text, action=None, quote=None, passed=None):
+        self.events.append({
+            "turn": self.turn, "who": who, "text": text, "action": action,
+            "quote": quote, "passed": passed,
+        })
+
+    # The free extras
+
+    @staticmethod
+    def _try(problems, do, c, wish, *more):
+        """Do a free extra. A refusal is reported and costs nothing."""
+        if wish is None:
+            return
+        try:
+            if not isinstance(wish, dict):
+                raise Refused("Passing something needs the form {'say': '...'}.")
+            do(c, wish, *more)
+        except Refused as refusal:
+            problems.append(str(refusal))
+
+    def _words(self, wish):
+        words = wish.get("say")
+        if words is None:
+            return None
+        if not isinstance(words, str) or not words.strip():
+            raise Refused("A message needs words.")
+        return self._short(words)
+
+    def _fly(self, c, wish):
+        """The elder sends the raven, or the one it is with answers."""
+        words = self._words(wish)
+        if words is None:
+            raise Refused("The raven carries only words.")
+        if wish.get("give"):
+            raise Refused("The raven cannot carry food or resources.")
+        elder = self.colonists[0]
+        if c is elder:
+            other = self._living(wish.get("to"))
+            if other is None or other is c:
+                raise Refused("The raven needs the name of another colonist.")
+            self.raven_with = other.name
+            text, how = f"Sends the raven to {other.name}.", "raven"
+        elif self.raven_with == c.name:
+            other = elder
+            self.raven_with = None
+            text, how = "Answers by raven.", "answer"
+        else:
+            raise Refused("The raven is not with you.")
+        other.heard.append({"from": c.name, "say": words, "by": "raven"})
+        self._record(c.name, text, quote=words, passed={"to": other.name, "how": how})
+
+    def _pass(self, c, wish, when):
+        """Hand words, food or resources to someone on the same tile."""
+        words, gift = self._words(wish), wish.get("give") or {}
+        other = self._living(wish.get("to"))
+        if other is None or other not in self.company(c):
+            raise Refused(f"{wish.get('to')} is not on your tile.")
+        if not isinstance(gift, dict) or not all(
+            isinstance(item, str) and type(count) is int and count > 0
+            for item, count in gift.items()
+        ):
+            raise Refused("A gift needs the form {'water': 1}.")
+        if not gift and words is None:
+            raise Refused("There is nothing to pass.")
+        self._spend(c, gift)
+        other.items.update(gift)
+        what = [f"{count} {item}" for item, count in gift.items()]
+        did = f"giving {listed(what)}" if gift else "passing a message"
+        other.heard.append(
+            {"from": c.name, "say": words, "give": dict(gift), "by": "hand"}
         )
+        self._record(
+            c.name, f"{when.capitalize()}s the turn by {did} to {other.name}.",
+            quote=words, passed={"to": other.name, "how": when},
+        )
+
+    def _leave_final_note(self, c, text):
+        """It stays where they die, until someone picks it up."""
+        note = self._note(text, c, final=True)
+        if c.pos == self.village:
+            self.library.append(note)
+            text = "Leaves a final note in the village. It goes straight to the library."
+        else:
+            self.tiles[c.pos].notes.append(note)
+            text = "Leaves a final note."
+        self._record(c.name, text, quote=note["text"])
 
     def _perform(self, c, action):
         if not isinstance(action, dict):
@@ -322,6 +471,7 @@ class World:
             "test": self._test, "cut": self._cut, "burn": self._burn,
             "give": self._give, "combine": self._combine, "dig": self._dig,
             "build": self._build, "write_note": self._write_note,
+            "research": self._research,
             "wait": lambda c, action: {"text": "Time passes."},
         }
         verb = action.get("do")
@@ -358,8 +508,6 @@ class World:
         return item
 
     def _look(self, c, action):
-        if action.get("at") == "notebook":
-            return {"text": "You read the notebook.", "notebook": list(self.notebook)}
         seen, stands = {}, set()
         for pos in sorted(self.tiles, key=reading_order):
             if distance(c.pos, pos) <= SIGHT:
@@ -394,7 +542,7 @@ class World:
         if +tile.items:
             seen["items"] = dict(+tile.items)
         if tile.notes:
-            seen["notes"] = list(tile.notes)
+            seen["notes"] = [describe_note(n) for n in tile.notes]
         people = [c.name for c in self.colonists if c.pos == pos]
         if people:
             seen["people"] = people
@@ -412,7 +560,60 @@ class World:
         if tile.level == THICKET:
             self._discover(c, "thickets open for friends")
         c.pos = pos
-        return {"text": f"Moves to {label(pos)}."}
+        if pos == self.village:
+            return {"text": f"Returns to the village.{self._deliver(c)}"}
+        found = []
+        if self.company(c):
+            found.append(f"sees {listed([o.name for o in self.company(c)])}")
+        if tile.notes:
+            final = any(n["final"] for n in tile.notes)
+            found.append(f"finds a {'final note' if final else 'note'}")
+        there = f" and {' and '.join(found)} there" if found else ""
+        return {"text": f"Moves to {label(pos)}{there}."}
+
+    def _deliver(self, c):
+        """Notes go to the library by themselves."""
+        told = ""
+        for note in c.notes:
+            told += f" {describe_note(note)[0].upper()}{describe_note(note)[1:]}"
+            told += " goes to the library."
+            c.read.add(len(self.library))
+            self.library.append(note)
+        c.notes = []
+        return told
+
+    def _pick_up(self, c, action):
+        """Notes are found by standing on their tile. Final notes come first."""
+        tile = self.tiles[c.pos]
+        if "at" in action and parse(action["at"]) != c.pos:
+            raise Refused("You have to stand on a note's tile to pick it up.")
+        if not tile.notes:
+            raise Refused(f"There is no note at {label(c.pos)}.")
+        note = min(tile.notes, key=lambda n: not n["final"])
+        tile.notes.remove(note)
+        c.notes.append(note)
+        return {"text": f"Picks up {describe_note(note)}.", "quote": note["text"]}
+
+    def _in_village(self, c):
+        if c.pos != self.village:
+            raise Refused("You have to be in the village for that.")
+
+    def _research(self, c, action):
+        """Read one shelved note, or the whole shared notebook."""
+        self._in_village(c)
+        text, pick = "Researches in the library.", action.get("note")
+        if pick == "notebook":
+            return {"text": text, "notebook": list(self.notebook)}
+        if pick is None:
+            unread = [i for i in range(len(self.library)) if i not in c.read]
+            if not unread:
+                raise Refused("You have read every note in the library.")
+            pick = unread[-1] + 1
+        if type(pick) is not int or not 1 <= pick <= len(self.library):
+            raise Refused("The library has no such note.")
+        note = self.library[pick - 1]
+        c.read.add(pick - 1)
+        return {"text": text, "note": describe_note(note), "quote": note["text"]}
 
     def welcome(self, c, stand):
         return c.favour[stand] >= FRIEND and not self.cornered(stand)
@@ -421,6 +622,8 @@ class World:
         return tile.level >= GROWN and self.turn >= tile.fruit_turn
 
     def _take(self, c, action):
+        if action.get("item") == "note":
+            return self._pick_up(c, action)
         pos, tile = self._reach(c, action)
         item = action.get("item")
         where = label(pos)
@@ -567,21 +770,26 @@ class World:
         text = action.get("text")
         if not isinstance(text, str) or not text.strip():
             raise Refused("A note needs text.")
+        note = self._note(text, c)
         if action.get("where", "notebook") == "tile":
-            self.tiles[c.pos].notes.append(self._short(text))
-            return {"text": f"Leaves a note at {label(c.pos)}."}
-        self._write(c, text, final=False)
-        return {"text": "Writes in the notebook."}
+            if c.pos == self.village:
+                raise Refused("In the village, write in the shared notebook.")
+            self.tiles[c.pos].notes.append(note)
+            return {"text": f"Leaves a note at {label(c.pos)}.", "quote": note["text"]}
+        self._in_village(c)
+        self.notebook.append(note)
+        return {"text": "Writes in the shared notebook.", "quote": note["text"]}
 
     @staticmethod
     def _short(text):
         return " ".join(text.split()[:NOTE_WORDS])
 
-    def _write(self, c, text, final):
-        self.notebook.append({
-            "turn": self.turn, "by": c.name, "age": c.age,
-            "final": final, "text": self._short(text),
-        })
+    def _note(self, text, c=None, final=False):
+        """A note by a colonist, or by the first colony if none is given."""
+        return {
+            "turn": self.turn if c else 0, "by": c.name if c else None,
+            "age": c.age if c else None, "final": final, "text": self._short(text),
+        }
 
     # The end of a turn
 
@@ -599,18 +807,36 @@ class World:
             self._eat(c)
             self._forgive(c)
             c.age += 1
-        self._replace_the_dead()
+        self._bury_the_dead()
         self.turn += 1
         self._next = 0
 
-    def _replace_the_dead(self):
+    def _bury_the_dead(self):
         group = list(self.colonists)
-        for i, c in enumerate(group):
-            if c.age >= c.span:
-                self._record(c.name, f"Dies of old age at {c.age}.")
-                self.lives.append(self._life(c))
-                self.tiles[c.pos].items.update(+c.items)
-                self.colonists[i] = self._arrive(0, group)
+        dead = [c for c in group if c.age >= c.span]
+        if not dead:
+            return
+        roles = {c.name: self.role(c) for c in group}
+        for c in dead:
+            self._record(c.name, f"Dies of old age at {c.age}.")
+            self.lives.append(self._life(c))
+            self.tiles[c.pos].items.update(+c.items)
+            self.tiles[c.pos].notes += c.notes
+        newcomers = [self._arrive(0, group) for _ in dead]
+        self.colonists = [c for c in group if c not in dead] + newcomers
+        for c in self.colonists[:-len(dead)]:
+            role = self.role(c)
+            if role == roles[c.name]:
+                continue
+            if role == ELDER:
+                self._record(c.name, "Is now the elder. The raven flies to meet them.")
+            elif role == PAIR:
+                pair = [o.name for o in self.colonists if self.role(o) == PAIR]
+                others = [name for name in pair if name != c.name]
+                self._record(c.name, f"Joins {listed(others)} in the working pair."
+                             if others else "Joins the working pair.")
+        for c in newcomers:
+            self._record(c.name, "Arrives in the village.")
 
     def _arrive(self, age, group):
         """A new colonist. The vines treat them as they treated the group."""
@@ -629,9 +855,8 @@ class World:
         # The first turn a newcomer can act on is the one after this.
         arrived = self.turn + 1 if group else self.turn
         span = random.Random(f"{self.seed}:{number}").randint(*LIFE_SPAN)
-        self._record(name, "Arrives.")
         return Colonist(
-            name, self.start, age, span, arrived, favour,
+            name, self.village, age, span, arrived, favour,
             [arrived - 1] * len(self.stands),
         )
 
@@ -712,6 +937,7 @@ class World:
             c for c in self.colonists
             if c.name != stand.last_held
             and not c.last_turn
+            and c.pos != self.village
             and (self.tiles[c.pos].level or self._beside(c.pos, number))
         ]
         stand.last_held = None
