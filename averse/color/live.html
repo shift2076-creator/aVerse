@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aVerse</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(/fonts/barlow-400.woff2)}
+@font-face{font-family:Barlow;font-weight:600;src:url(/fonts/barlow-600.woff2)}
+@font-face{font-family:Barlow;font-weight:700;src:url(/fonts/barlow-700.woff2)}
+:root{color-scheme:dark;--ink:#f4f4f2;--soft:#a9a9ad;--line:#343438}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#0b0b0d;color:var(--ink);font:16px/1.45 Barlow,Ubuntu,"Noto Sans",sans-serif;display:grid;grid-template:minmax(0,1fr) auto/250px minmax(0,1fr) 310px;overflow:hidden}
+canvas{display:block}
+#view{grid-column:1/-1;grid-row:1;position:relative;cursor:grab;touch-action:none}
+#view:active{cursor:grabbing}
+aside{grid-row:1;z-index:1;padding:22px;pointer-events:none;overflow:hidden}
+#left{grid-column:1}#right{grid-column:3;display:flex;flex-direction:column;justify-content:flex-end}
+h1{font-size:36px;line-height:1.05;margin:0 0 4px;font-weight:700}
+#left>p{margin:0;color:var(--soft)}
+.z{margin-top:15px}.z b{font-weight:600}.z span{float:right}
+.z i{display:block;height:7px;border-radius:4px;background:#2a2a2e;margin-top:5px;overflow:hidden}
+.z i::after{content:"";display:block;height:100%;width:var(--w);background:#f4f4f2;border-radius:4px}
+.z small{color:var(--soft);font-size:14px}
+#log p{margin:0 0 7px;color:var(--soft)}#log p.now{color:var(--ink);font-size:18px}
+#log b{font-weight:600;color:var(--ink)}#log small{display:block;color:var(--soft);font-size:14px;margin:9px 0 3px}
+.sw{display:flex;align-items:center;gap:5px;margin:5px 0 9px}.sw i{width:26px;height:26px;border-radius:6px}.sw span{margin-left:6px;color:var(--ink);font-weight:600}
+footer{grid-column:1/-1;grid-row:2;display:flex;align-items:center;gap:12px;padding:9px 20px;border-top:1px solid var(--line);z-index:1;background:#0b0b0d}
+footer input{flex:1;height:30px;accent-color:#f4f4f2}
+button,select{font:inherit;min-height:44px;padding:0 16px;border:1px solid #6a6a70;border-radius:8px;background:#0b0b0d;color:var(--ink);cursor:pointer}
+select option{color:#111;background:#fff}
+#log q{display:block;color:var(--ink)}
+#tag{font-size:14px;color:var(--soft)}
+.gone{opacity:.5}
+#play{background:var(--ink);color:#0b0b0d;border-color:var(--ink);font-weight:600;min-width:86px}
+:focus-visible{outline:3px solid #7fb2ff;outline-offset:2px}
+#turn{font-weight:600;min-width:72px}
+#rules{position:fixed;inset:0;margin:auto;width:min(680px,calc(100vw - 32px));height:fit-content;max-height:calc(100vh - 40px);overflow:auto;border:0;border-radius:14px;background:#f4f4f2;color:#17171a;padding:28px 32px}
+#rules table{border-collapse:collapse;width:100%;margin-top:8px;font-size:15px}#rules th,#rules td{text-align:left;padding:5px 8px 5px 0;border-top:1px solid #cfcfcb;vertical-align:top}
+#ladder{margin-top:24px}.l{display:flex;align-items:center;gap:10px;margin-top:8px;color:var(--soft)}.l svg{width:34px;height:34px;opacity:.45}.l.on{color:var(--ink);font-weight:600}.l.on svg{opacity:1}.l span{margin-left:auto}
+@media(max-height:760px){.z small{display:none}}
+#rules::backdrop{background:#000b}
+#rules h2{font-size:32px;line-height:1.05;margin:0 0 14px}
+#rules ol{margin:0;padding-left:22px}#rules li{margin-bottom:9px}#rules button{background:#17171a;color:#fff;margin-top:8px}
+@media(max-width:960px){
+ body{grid-template:auto minmax(0,1fr) minmax(0,170px) auto/minmax(0,1fr)}
+ #left,#right,#view,footer{grid-column:1}#left{grid-row:1;padding:12px 16px 0}#view{grid-row:2}#right{grid-row:3;padding:0 16px 8px}footer{grid-row:4;flex-wrap:wrap;padding:8px 16px}
+ h1{font-size:26px}#zen{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}.z{margin-top:7px}.z small,#ladder{display:none}footer input{order:9;flex:1 0 100%}#full{display:none}
+}
+</style>
+</head>
+<body>
+<aside id="left"><h1>aVerse</h1><p id="held">Connecting</p><div id="zen"></div><div id="ladder"></div></aside>
+<div id="view" aria-label="Three-dimensional grid. Drag to rotate, scroll to zoom." role="img"><canvas id="canvas"></canvas></div>
+<aside id="right"><div id="log"></div></aside>
+<footer>
+<button id="play" type="button">Play</button><span id="turn">Turn 1</span>
+<input id="seek" type="range" min="0" max="0" value="0" aria-label="Moment in the run">
+<select id="pace" aria-label="Pace"><option value="1100">Slow</option><option value="500" selected>Normal</option><option value="160">Fast</option></select>
+<button id="open" type="button">Rules</button><button id="full" type="button">Full screen</button>
+<span id="tag" role="status"></span>
+</footer>
+<dialog id="rules">
+<h2>The rules</h2>
+<ol>
+<li><b>Place is color.</b> The grid is 9 by 9 by 9. Direction from home sets the hue, distance sets how vivid it is, and height sets how light it is. Straight above and below home it is grey, which fits no scheme.</li>
+<li><b>Moving reveals.</b> Each turn a colonist moves one square, in any of six directions, and uncovers its color.</li>
+<li><b>The empty takes back.</b> A color left alone fades after 16 turns.</li>
+<li><b>Zen is everything.</b> Living costs 1 a turn. A step into the empty costs 1 more. Trying a scheme costs 2, even if it fails.</li>
+<li><b>Schemes make zen.</b> Join revealed colors whose hues fit a scheme to within 15 degrees. Each turn, everyone earns the zen of the best scheme standing. The others are backup.
+<table><tr><th>Scheme</th><th>Colors</th><th>Zen a turn</th><th>Holds for</th></tr>
+<tr><td>Monochrome</td><td>3 of one hue</td><td>1, just enough to live</td><td>15 turns</td></tr>
+<tr><td>Adjacent</td><td>3 hues, 30 degrees apart</td><td>2</td><td>30 turns</td></tr>
+<tr><td>Triadic</td><td>3 hues, 120 degrees apart</td><td>3</td><td>60 turns</td></tr>
+<tr><td>Tetradic</td><td>4 hues, 90 degrees apart</td><td>4</td><td>For good</td></tr></table></li>
+<li><b>Schemes push back the empty.</b> Monochrome keeps only its own colors. The others also keep everything between them.</li>
+<li><b>Home is safe.</b> The empty can’t enter the village. A colonist with no zen left fades away.</li>
+</ol>
+<button id="close" type="button">Close</button>
+</dialog>
+<script>
+{
+const $=i=>document.getElementById(i),R=4,HOLD=17,HOME="0,0,0";
+const SCHEMES=[{n:"Monochrome",a:[0,0,0],pay:1},{n:"Adjacent",a:[0,30,60],pay:2},{n:"Triadic",a:[0,120,240],pay:3},{n:"Tetradic",a:[0,90,180,270],pay:4}];
+let run=null,frames=[],names=[],at=0,playing=false,since=0,contact=true;
+// Agents write some of this text, so all of it passes through here.
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+
+// Place is color: angle is hue, distance is vividness, height is lightness (OKLCH to sRGB).
+function rgb([x,y,z]){
+  const L=.67+y*.062,C=.19*(Math.hypot(x,z)/5.66)**.7,h=Math.atan2(z,x)+.5,a=C*Math.cos(h),b=C*Math.sin(h);
+  const l=(L+.3963377774*a+.2158037573*b)**3,m=(L-.1055613458*a-.0638541728*b)**3,s=(L-.0894841775*a-1.291485548*b)**3;
+  return [4.0767416621*l-3.3077115913*m+.2309699292*s,-1.2684380046*l+2.6097574011*m-.3413193965*s,-.0041960863*l-.7034186147*m+1.707614701*s].map(c=>{c=Math.max(0,Math.min(1,c));return 255*(c<=.0031308?12.92*c:1.055*c**(1/2.4)-.055)});
+}
+const mix=(c,white)=>`rgb(${c.map(v=>Math.round(white<0?v*(1+white):v+(255-v)*white))})`;
+const css=p=>mix(rgb(p),0);
+
+// The camera circles home. A point becomes x and y on the screen, and depth.
+const cv=$("canvas"),g=cv.getContext("2d");
+let yaw=.7,pitch=.42,dist=18.5,touched=-1e9,W=1,H=1,eye,right,up,ahead,focal;
+function aim(){
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),d=dist*Math.max(1,.95*H/W);
+  eye=[cy*cp*d,sp*d,sy*cp*d];ahead=[-cy*cp,-sp,-sy*cp];right=[sy,0,-cy];up=[-cy*sp,cp,-sy*sp];focal=H/2/Math.tan(19*Math.PI/180);
+}
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function see(p){const v=[p[0]-eye[0],p[1]-eye[1],p[2]-eye[2]],z=dot(v,ahead),k=focal/z;return [W/2+dot(v,right)*k,H/2-dot(v,up)*k,z,k]}
+const DOTS=[];for(let x=-R;x<=R;x++)for(let y=-R;y<=R;y++)for(let z=-R;z<=R;z++)DOTS.push([x,y,z]);
+
+// Each side of a block: the way it faces, its corners in order, and its light.
+const CORNERS=[];for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1])CORNERS.push([x,y,z]);
+const SIDES=[[0,-1,[0,1,3,2],-.18],[0,1,[4,5,7,6],-.06],[1,-1,[0,1,5,4],-.4],[1,1,[2,3,7,6],.22],[2,-1,[0,2,6,4],-.26],[2,1,[1,3,7,5],.06]];
+const cells=new Map();
+function block(c){
+  const s=c.s/2,p=c.p,v=CORNERS.map(k=>see([p[0]+k[0]*s,p[1]+k[1]*s,p[2]+k[2]*s]));
+  const path=k=>{g.beginPath();g.moveTo(v[k[0]][0],v[k[0]][1]);for(let i=1;i<4;i++)g.lineTo(v[k[i]][0],v[k[i]][1]);g.closePath()};
+  // The far sides show through the near ones.
+  for(const near of [false,true])SIDES.forEach(([axis,way,k],i)=>{
+    if((way*(eye[axis]-p[axis])>s)!==near)return;
+    path(k);g.globalAlpha=c.a*(near?1:.45);g.fillStyle=c.tint[i];g.fill();
+    if(near){g.globalAlpha=Math.min(1,c.a*1.7);g.strokeStyle=c.edge;g.stroke()}
+  });
+}
+
+const RUNES={B:"M-6-14V14M-6-14L6-7L-6 0L6 7L-6 14",C:"M-5-14V14M-5-4L6 3V14",D:"M-9-13V13M9-13V13M-9-13L9 13M9-13L-9 13",E:"M-8 14V-14L0-5L8-14V14"};
+const STONE=new Path2D("M-26 10V-10L-12-24H12L26-10V10L12 24H-12Z"),HUT=new Path2D("M-30 0L0-28L30 0H22V26H-22V0Z"),DOOR=new Path2D("M-6 26V10H6V26Z"),BIRD=new Path2D("M-17 5Q-12-9 2-9Q5-17 13-15L21-10L13-8Q14 4 2 8L-8 9L-22 15L-13 7Z");
+function sprite(pos,unit,draw){const [x,y,,k]=see(pos);g.save();g.translate(x,y);g.scale(k*unit,k*unit);g.lineJoin=g.lineCap="round";draw();g.restore()}
+function stone(name){
+  g.lineWidth=5;g.strokeStyle="#0b0b0d";g.stroke(STONE);g.fillStyle="#f4f4f2";g.fill(STONE);
+  g.lineWidth=4.5;g.stroke(new Path2D(RUNES[name[0]]||"M0-14V14"));
+  g.font="600 13px Barlow,Ubuntu,sans-serif";g.textAlign="center";g.lineWidth=4;g.strokeText(name,0,41);g.fillText(name,0,41);
+}
+const men=new Map(),bird=[0,.85,0];
+function spot(p,all){
+  const same=all.filter(q=>q.at.join()===p.at.join()),k=(same.indexOf(p)-(same.length-1)/2)*1.65,low=p.at.join()===HOME?.95:0;
+  return [0,1,2].map(i=>p.at[i]+right[i]*k-(i===1?low:0));
+}
+let last=0;
+function paint(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  const still=matchMedia("(prefers-reduced-motion:reduce)").matches,e=still?1:1-Math.exp(-dt*9),r=Math.min(2,devicePixelRatio);
+  if(!still&&now-touched>4000)yaw+=dt*.07;
+  const w=$("view").clientWidth,h=$("view").clientHeight;
+  if(w!==W||h!==H||cv.width!==Math.round(w*r)){W=w;H=h;cv.width=Math.round(w*r);cv.height=Math.round(h*r);cv.style.width=w+"px";cv.style.height=h+"px"}
+  g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);aim();
+  g.globalAlpha=1;g.lineWidth=1;g.strokeStyle="#45454b";
+  const box=CORNERS.map(k=>see(k.map(v=>v*4.5)));g.beginPath();
+  for(const [i,j] of [[0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7]]){g.moveTo(box[i][0],box[i][1]);g.lineTo(box[j][0],box[j][1])}g.stroke();
+  g.fillStyle="#66666c";g.globalAlpha=.75;
+  for(const p of DOTS){const [x,y,,k]=see(p),s=k*.05;g.fillRect(x-s/2,y-s/2,s,s)}
+  cells.forEach((c,k)=>{c.s+=(c.to-c.s)*e;c.a+=(c.glow-c.a)*e;if(!c.to&&c.s<.03)cells.delete(k)});
+  const far=c=>(c.p[0]-eye[0])**2+(c.p[1]-eye[1])**2+(c.p[2]-eye[2])**2;
+  [...cells.values()].map(c=>[far(c),c]).sort((a,b)=>b[0]-a[0]).forEach(([,c])=>block(c));
+  g.globalAlpha=1;
+  if(frames.length){
+    const f=frames[at];
+    for(const {colors} of f.schemes){
+      const v=colors.map(see);
+      g.lineCap="round";g.strokeStyle="#fff";g.lineWidth=Math.max(1.5,focal/dist*.06);g.beginPath();
+      for(let i=0;i<v.length;i++)for(let j=i+1;j<v.length;j++){g.moveTo(v[i][0],v[i][1]);g.lineTo(v[j][0],v[j][1])}g.stroke();
+    }
+    sprite([0,0,0],1.25/87,()=>{g.lineWidth=5;g.strokeStyle="#0b0b0d";g.stroke(HUT);g.fillStyle="#fff";g.fill(HUT);g.fillStyle="#0b0b0d";g.fill(DOOR)});
+    const ease=(from,to,rate)=>to.forEach((v,i)=>from[i]+=(v-from[i])*rate);
+    f.colonists.forEach(p=>{const to=spot(p,f.colonists);if(!men.has(p.name))men.set(p.name,[...to]);ease(men.get(p.name),to,e)});
+    f.colonists.map(p=>[see(men.get(p.name))[2],p.name]).sort((a,b)=>b[0]-a[0]).forEach(([,n])=>sprite(men.get(n),1.55/91,()=>stone(n)));
+    const host=f.colonists.find(p=>p.name===f.raven),to=host&&host!==f.colonists[0]?[...men.get(host.name)]:[0,.85,0];
+    if(to[1]!==.85||to[0])to[1]+=.8;
+    ease(bird,to,still?1:e*.45);
+    sprite(bird,.95/64,()=>{g.lineWidth=5;g.strokeStyle="#fff";g.stroke(BIRD);g.fillStyle="#0b0b0d";g.fill(BIRD)});
+  }
+}
+function loop(now){paint(now);requestAnimationFrame(loop)}
+
+function draw(){
+  const f=frames[at];let shown=0,safe=0;
+  DOTS.forEach((p,i)=>{
+    const mark=f.grid[i],k=p.join();
+    if(mark==="."){const c=cells.get(k);if(c)c.to=0;return}
+    if(!cells.has(k)){const c=rgb(p);cells.set(k,{p,s:.01,a:0,tint:SIDES.map(d=>mix(c,d[3])),edge:mix(c,.45)})}
+    const c=cells.get(k),left=(mark.charCodeAt(0)-96)/HOLD;shown++;
+    if(mark==="S"){safe++;c.to=.62;c.glow=.42}else{c.to=.2+.42*left;c.glow=.12+.26*left}
+  });
+  $("turn").textContent="Turn "+f.turn;$("seek").value=at;
+  $("held").textContent=`${shown} colors revealed, ${safe} safe`;
+  $("zen").innerHTML=names.map(n=>{const p=f.colonists.find(q=>q.name===n),z=p?p.zen:0;
+    return `<div class="z ${p?"":"gone"}"><b>${esc(n)}</b><span>${z} zen</span><i style="--w:${Math.max(0,Math.min(100,z))}%"></i><small>${p?esc(p.role):"Faded away"}</small></div>`}).join("");
+  $("ladder").innerHTML=SCHEMES.map((c,k)=>{const x=f.schemes.findLast(s=>s.kind===c.n.toLowerCase()),pt=k?c.a.map(a=>[a,13]):[[0,6],[0,11],[0,16]];
+    return `<div class="l ${x?"on":""}"><svg viewBox="-20 -20 40 40" aria-hidden="true"><circle r="${k?13:17}" fill="none" stroke="#77777d"/>${pt.map(([a,q],i)=>`<circle cx="${q*Math.cos((a-90)*Math.PI/180)}" cy="${q*Math.sin((a-90)*Math.PI/180)}" r="${k?4.5:2.6}" fill="${x?css(x.colors[i]):"#a9a9ad"}"/>`).join("")}</svg>${c.n}<span>+${c.pay}</span></div>`}).join("");
+  let html="",head="",told=0,n=0;
+  for(let i=at;i>=0&&n<7;i--){
+    const {lines,turn}=frames[i];n+=lines.length;if(turn===told)html=html.slice(head.length);
+    head=lines.length||turn===told||i===at?`<small>Turn ${turn}</small>`:"";if(head)told=turn;
+    html=head+lines.map(l=>`<p class="${i===at?"now":""}">${l.who?`<b>${esc(l.who)}</b> `:""}${esc(l.text)}${l.quote?`<q>${esc(l.quote)}</q>`:""}</p>`+(l.colors.length?`<div class="sw">${l.colors.map(p=>`<i style="background:${css(p)}"></i>`).join("")}${l.note?`<span>${esc(l.note)}</span>`:""}</div>`:"")).join("")+html;
+  }
+  $("log").innerHTML=html;status();
+}
+function status(){
+  const newest=at===frames.length-1,c=run.choosing;
+  $("tag").textContent=!contact?"Lost contact. Is the command still running?"
+    :newest&&run.error?"Stopped by an error: "+run.error
+    :newest&&!run.running?"The run is over"
+    :newest&&c?`${c.name} is choosing, ${c.seconds} s`:"";
+  $("play").textContent=playing&&(run.running||!newest)?"Pause":"Play";
+}
+function go(i){at=Math.max(0,Math.min(frames.length-1,i));since=performance.now();draw()}
+function stop(){playing=false;status()}
+setInterval(()=>{
+  if(!playing)return;
+  if(at>=frames.length-1){if(!run.running)stop();return}
+  if(performance.now()-since>=$("pace").value*(frames[at].lines.some(l=>l.quote)?3:1))go(at+1);
+},40);
+$("play").onclick=()=>{if(!run)return;if(playing)return stop();playing=true;if(at>=frames.length-1&&!run.running)go(0);status()};
+$("seek").oninput=e=>{if(run){playing=false;go(+e.target.value)}};
+$("open").onclick=()=>$("rules").showModal();$("close").onclick=()=>$("rules").close();
+$("full").onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();p?.catch(()=>{$("tag").textContent="Full screen isn't allowed here"})};
+const zoom=d=>dist=Math.max(8,Math.min(30,d)),fingers=new Map();
+$("view").onpointerdown=e=>{fingers.set(e.pointerId,[e.clientX,e.clientY]);$("view").setPointerCapture(e.pointerId)};
+$("view").onpointermove=e=>{const f=fingers.get(e.pointerId);if(!f)return;touched=performance.now();if(fingers.size===1){yaw+=(e.clientX-f[0])*.006;pitch=Math.max(-1.4,Math.min(1.4,pitch+(e.clientY-f[1])*.006))}else{const o=[...fingers].find(x=>x[0]!==e.pointerId)[1];zoom(dist*Math.hypot(f[0]-o[0],f[1]-o[1])/Math.hypot(e.clientX-o[0],e.clientY-o[1]))}fingers.set(e.pointerId,[e.clientX,e.clientY])};
+$("view").onpointerup=$("view").onpointercancel=e=>fingers.delete(e.pointerId);
+$("view").addEventListener("wheel",e=>{e.preventDefault();touched=performance.now();zoom(dist*(1+e.deltaY*.001))},{passive:false});
+addEventListener("keydown",e=>{if($("rules").open||/SELECT|INPUT|BUTTON/.test(e.target.tagName))return;if(e.key===" "){e.preventDefault();$("play").click()}if(!run)return;if(e.key==="ArrowRight"){playing=false;go(at+1)}if(e.key==="ArrowLeft"){playing=false;go(at-1)}});
+async function poll(){
+  try{
+    const answer=await fetch("/frames?after="+frames.length);
+    if(!answer.ok)throw new Error(answer.status);
+    const {frames:news,...rest}=await answer.json(),first=!run;
+    if(run&&run.id!==rest.id)return location.reload();
+    contact=true;run=rest;frames.push(...news);$("seek").max=frames.length-1;
+    if(first){
+      names=frames[0].colonists.map(p=>p.name);
+      // A finished run waits for Play. A live one opens at the present.
+      playing=run.running;go(playing?frames.length-1:0);
+    }else status();
+  }catch(error){
+    contact=false;
+    if(run)status();else $("held").textContent="No answer. Is the command still running?";
+  }
+  setTimeout(poll,1000);
+}
+requestAnimationFrame(loop);poll();
+}
+</script>
+</body>
+</html>
