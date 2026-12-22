@@ -37,6 +37,29 @@ Open the address it prints and press Play. Drag to rotate and scroll to zoom. Bl
 - `averse/color/scripted.py` holds the scripted colony that checks them.
 - `averse/color/__main__.py` and `averse/color/live.html` are the live screen, on top of `averse/live.py`.
 
+## The sim report
+
+Measures an OpenSim region from its backup file (OAR) and recommends what to change. It never logs in, and it only reads the file.
+
+```
+python3 -m averse.sim FILE.oar
+```
+
+Or add **Sim report** to the start menu, which asks for the file in a window and opens the report:
+
+```
+python3 -m averse.sim --add-shortcut
+```
+
+It saves one web page in `reports/`, which git ignores, as it does `.oar` files. The page shades a map by triangles, textures, land impact, scripts, download size or missing files. Zones are the parcels, or 64 m squares if there is only one parcel. Choose with `--zones parcels` or `--zones squares`.
+
+- Land impact counts prims, and a mesh part is one prim however detailed it is. The triangle count shows what that hides.
+- Triangles of plain prims are estimated. Texture memory is before compression.
+- A backup can't show script time, load times or flicker. Those need the live region.
+- Never load a backup into a region to test this. Loading replaces what is there.
+
+`averse/sim/oar.py` reads the backup, `averse/sim/report.py` does the analysis, and `averse/sim/report.html` is the page.
+
 ## The vine world
 
 A first colony on a world where vines are the dominant species. Four agents share one task: make life better for future generations. Scattered clues point to two approaches: live in balance with the vines, or push them back to reveal treasures and wonders, knowing that cornered vines fight back.

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sim report</title>
+<style>
+@font-face{font-family:Overpass;font-weight:400 800;src:url(data:font/woff2;base64,@FONT@) format("woff2")}
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#0d1c24);--land:light-dark(#fbfbf2,#182b34);--ink:light-dark(#13242e,#e8f1f0);--soft:light-dark(#40535d,#a9bdc4);--line:light-dark(#a8551b,#d08a52);--hot:light-dark(#d9480f,#e8622a);--rule:light-dark(#d9d6c2,#30464f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sea);color:var(--ink);font:16px/1.5 Overpass,"Segoe UI",sans-serif;overflow-x:clip;overflow-wrap:anywhere}
+.band{padding:clamp(24px,4vw,52px) max(4vw,16px)}.in{max-width:1240px;margin:auto}.paper{background:var(--land)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,5vw,46px);line-height:1.05;font-weight:800}h2{font-size:clamp(24px,3.4vw,32px);line-height:1.1;font-weight:800}h3{font-size:18px;line-height:1.3}
+.lead{max-width:66ch;margin-top:10px}.note{font-size:14px;color:var(--soft);margin-top:8px;max-width:75ch}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 14px}
+button{font:600 16px Overpass,sans-serif;min-height:44px;padding:8px 14px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--land)}button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px}
+svg{display:block;width:100%;height:auto}.z{cursor:pointer;outline:none}.z path{stroke:var(--line);stroke-width:.25}
+.z text{text-anchor:middle;fill:var(--ink);font-family:Overpass,sans-serif;pointer-events:none}.z:focus-visible .n{text-decoration:underline}.n{font-weight:600}.v{font-weight:800}
+#ring{fill:none;stroke:var(--ink);stroke-width:.6;pointer-events:none}
+.panel{background:var(--land);padding:22px;border-radius:4px}.panel dl{display:grid;grid-template-columns:1fr auto;margin:12px 0 16px}.panel dt,.panel dd{margin:0;padding:7px 0;border-bottom:1px solid var(--rule)}.panel dd{font-weight:800;text-align:right}
+.panel ul{margin:6px 0 16px;padding-left:20px}
+.rec{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:8px 28px;padding:20px 0;border-top:1px solid var(--rule)}.rec p{max-width:70ch;margin-top:4px}.gain{font-weight:800;font-size:24px;line-height:1.15;color:var(--hot)}.gain small{display:block;font:14px/1.4 Overpass,sans-serif;color:var(--soft);margin-top:4px}
+.recs{margin-top:20px}.limits{max-width:72ch;padding-left:20px}
+@media(max-width:760px){.main,.rec{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<div class="band"><div class="in">
+<h1 id="title"></h1><p class="lead" id="lead"></p><p class="note" id="when"></p>
+<div class="pick" id="pick" role="group" aria-label="Shade the map by"></div>
+<div class="main"><div><svg id="map" aria-label="Map of the sim by zone, north at the top"></svg><p class="note" id="cap"></p></div>
+<section class="panel" id="panel" aria-live="polite"></section></div>
+</div></div>
+<div class="band paper"><div class="in">
+<h2>What to change first</h2>
+<p class="note">Ordered by the share of the sim each one affects. This report only recommends. It changes nothing.</p>
+<div class="recs" id="recs"></div></div></div>
+<div class="band"><div class="in">
+<h2>What this report can't tell you</h2>
+<ul class="limits" id="limits"></ul>
+</div></div>
+<script id="data" type="application/json">@DATA@</script>
+<script>{
+const D=JSON.parse(document.getElementById("data").textContent),Z=D.zones,T=D.totals,$=i=>document.getElementById(i);
+const f=x=>Math.round(x).toLocaleString("en-US"),mb=x=>{const v=x/1048576;return(v&&v<10?v.toFixed(1):f(v))+" MB"};
+const short=x=>x>=1e6?(x/1e6).toFixed(1)+"M":x>=1e4?f(x/1e3)+"k":f(x);
+const e=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const M=[
+{k:"triangles",n:"Complexity",u:f,s:short,c:"Triangles to draw at full detail. Plain prims are estimated."},
+{k:"textures",n:"Textures",u:mb,s:mb,c:"Graphics memory if every texture in the zone loads at full size, before compression."},
+{k:"prims",n:"Land impact",u:f,s:f,c:"Prims in each zone. Here one mesh part counts as one prim, however detailed it is."},
+{k:"scripts",n:"Scripts",u:f,s:f,c:"Scripts inside objects. The backup can't show which are running."},
+{k:"download",n:"Download",u:mb,s:mb,c:"Size of the textures and meshes a new visitor may have to fetch. More to fetch usually means slower loading."},
+{k:"missing",n:"Missing files",u:f,s:f,c:"Kinds of object with a texture, mesh or material that is not in the backup."}];
+const W=D.wide,C=D.cells,H=C.length/W,at=(x,y)=>x<0||y<0||x>=W||y>=H?-2:C[y*W+x];
+// Each zone: strips of cells to fill, the edges round them, and a spot for its label.
+const shape=Z.map(()=>({fill:"",edge:"",n:0,x:0,y:0}));
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const z=at(x,y);if(z<0)continue;const s=shape[z],Y=H-1-y;s.n++;s.x+=x;s.y+=y;
+if(at(x-1,y)!=z){let r=x;while(at(r+1,y)==z)r++;s.fill+=`M${x} ${Y}H${r+1}V${Y+1}H${x}Z`;s.edge+=`M${x} ${Y}v1`}
+if(at(x+1,y)!=z)s.edge+=`M${x+1} ${Y}v1`;if(at(x,y+1)!=z)s.edge+=`M${x} ${Y}h1`;if(at(x,y-1)!=z)s.edge+=`M${x} ${Y+1}h1`}
+const near=shape.map(()=>[1/0,0,0]);
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const z=at(x,y);if(z<0)continue;const s=shape[z],d=(x-s.x/s.n)**2+(y-s.y/s.n)**2;if(d<near[z][0])near[z]=[d,x+.5,H-y-.5]}
+const big=W/64;let m=M[0],z=Math.max(0,Z.reduce((b,a,i)=>a.triangles>Z[b].triangles?i:b,0));
+$("title").textContent=D.region;document.title="Sim report: "+D.region;
+const heavy=Z[z],tex=Z.reduce((b,a)=>a.textures>b.textures?a:b);
+$("lead").textContent=`${f(T.objects)} objects use ${f(T.prims)} prims, ${f(T.triangles)} triangles and ${mb(T.textures)} of textures. `+(T.triangles?`${heavy.name} is the heaviest zone to draw, with ${Math.round(heavy.triangles/T.triangles*100)}% of the triangles. `:"")+(T.textures?`${tex.name} shows the most textures.`:"");
+$("when").textContent=(D.made?"From a backup made "+new Date(D.made*1e3).toLocaleString("en-US",{dateStyle:"long",timeStyle:"short"})+". ":"")+"Nothing was measured in the live sim.";
+$("pick").innerHTML=M.map((a,i)=>`<button id="m-${a.k}" data-i="${i}">${a.n}</button>`).join("");
+$("map").setAttribute("viewBox",`-1 -1 ${W+2} ${H+2}`);
+$("map").innerHTML=Z.map((a,i)=>{const s=shape[i],p=near[i],q=Math.min(2.1*big,Math.sqrt(s.n)/5);if(!s.n)return"";const name=a.name.length>16?a.name.slice(0,15)+"…":a.name;
+return`<g class="z" tabindex="0" role="button" data-i="${i}"><title>${e(a.name)}</title><path d="${s.fill}" style="stroke:none"/><path d="${s.edge}" fill="none"/>${s.n>=40*big*big?`<text class="n" font-size="${q*.85}" x="${p[1]}" y="${p[2]-q*.2}">${e(name)}</text><text class="v" font-size="${q}" x="${p[1]}" y="${p[2]+q*.95}"></text>`:""}</g>`}).join("")+'<path id="ring"/>';
+function draw(){const top=Math.max(1,...Z.map(a=>a[m.k])),a=Z[z];
+document.querySelectorAll("#pick button").forEach((b,i)=>b.setAttribute("aria-pressed",M[i]==m));
+document.querySelectorAll(".z").forEach(g=>{const i=+g.dataset.i,v=Z[i][m.k];g.setAttribute("aria-pressed",i==z);g.setAttribute("aria-label",`${Z[i].name}, ${m.n} ${m.u(v)}`);g.querySelector("path").style.fill=`color-mix(in srgb,var(--hot) ${Math.round(v/top*62)}%,var(--land))`;const t=g.querySelector(".v");if(t)t.textContent=m.s(v)});
+$("ring").setAttribute("d",shape[z].edge);$("cap").textContent=m.c+" Darker orange means more. Choose a zone for its details.";
+$("panel").innerHTML=`<h2>${e(a.name)}</h2><dl><dt>Objects</dt><dd>${f(a.objects)}</dd>${M.map(b=>`<dt>${b.n}</dt><dd>${b.u(a[b.k])}</dd>`).join("")}</dl>`+(a.heavy.length?`<h3>Heaviest objects</h3><ul>${a.heavy.map(h=>`<li>${e(h[0]||"Unnamed")}: ${f(h[2])} triangles at ${h[3]}</li>`).join("")}</ul>`:"")+(a.faults.length?`<h3>Missing files</h3><ul>${a.faults.slice(0,20).map(x=>`<li>${e(x)}</li>`).join("")}${a.faults.length>20?`<li>and ${f(a.faults.length-20)} more</li>`:""}</ul>`:"<h3>No missing files</h3>")}
+$("pick").onclick=v=>{const b=v.target.closest("button");if(b){m=M[b.dataset.i];draw()}};
+const sel=v=>{const g=v.target.closest(".z");if(g){z=+g.dataset.i;draw()}};
+$("map").onclick=sel;$("map").onkeydown=v=>{if(v.key=="Enter"||v.key==" "){v.preventDefault();sel(v)}};
+$("recs").innerHTML=D.advice.map(r=>`<div class="rec"><div><h3>${e(r.title)}</h3><p>${e(r.text)}</p></div><div class="gain">${e(r.gain)}<small>${e(r.note)}</small></div></div>`).join("")||"<p>Nothing stands out.</p>";
+const n=(c,a,b)=>c==1?a:f(c)+" "+b;
+$("limits").innerHTML=["How hard scripts work, how long the sim takes to load, and flicker or gaps you would see. Those need the live sim.",
+"What visitors wear. Avatars and attachments are not in a backup.",
+"Objects the grid leaves out of a backup, for example because of their permissions. The backup does not say if there were any.",
+D.plants?n(D.plants,"One Linden tree, grass or other plant has no triangle count.","Linden trees, grass and other plants have no triangle count."):"",
+D.outside?n(D.outside,"One object lies outside every zone and is not counted.","objects lie outside every zone and are not counted."):"",
+D.unreadable?n(D.unreadable,"One file in the backup could not be read.","files in the backup could not be read."):"",
+D.has_assets?"":"This backup was made without its assets, so meshes and textures are not counted."].filter(Boolean).map(t=>`<li>${e(t)}</li>`).join("");
+draw()}</script></body></html>
