@@ -463,14 +463,15 @@ class Passing(unittest.TestCase):
         self.assertEqual(bram.heard, [])
 
     def test_impossible_gifts_change_nothing(self):
-        world = new_world()
-        world.turn = 6  # nobody eats before turn 10
-        ada, bram, _ = world.colonists
-        before = dict(ada.items), dict(bram.items)
         for give in ({"water": 1}, {"ration": 9}, {"ration": -1}, {"ration": True}, [1]):
-            result = act(world, WAIT, None, {"end": {"to": bram.name, "give": give}})
-            self.assertEqual(len(result["also_refused"]), 1)
-        self.assertEqual((dict(ada.items), dict(bram.items)), before)
+            with self.subTest(give=give):
+                world = new_world()
+                ada, bram, _ = world.colonists
+                gift = {"to": bram.name, "give": give}
+                result = act(world, WAIT, None, {"end": gift})
+                self.assertEqual(len(result["also_refused"]), 1)
+                self.assertEqual(dict(ada.items), {"ration": 4})
+                self.assertEqual(dict(bram.items), {"ration": 4})
 
     def test_nonsense_extras_never_stop_the_turn(self):
         world = new_world()
