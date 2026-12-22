@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First colony</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #eaf0ef; --ink: #14272b; --soft: #4c6266; --line: #c6d3d2;
+  --vine: #1d6b45; --hurt: #a02c50; --gain: #7a5200; --note: #dbe6e6;
+  --rail: #174034; --rail-ink: #eef6f0; --rail-soft: #b4cdbf; --leaf: #8fd07a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #1a2427; --ink: #e3ebea; --soft: #9db0b1; --line: #34454a;
+    --vine: #86c99b; --hurt: #f093ae; --gain: #e6bd66; --note: #26353a;
+  }
+}
+body[data-mood="trembling"] { --rail: #5a4310; --rail-ink: #fdf5e0; --rail-soft: #dfcb99; --leaf: #ecc452; }
+body[data-mood="fighting"] { --rail: #641b38; --rail-ink: #fff0f3; --rail-soft: #e6b3c2; --leaf: #ff8fa6; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; height: 100vh; display: grid; grid-template-columns: 350px minmax(0, 1fr);
+  background: var(--page); color: var(--ink);
+  font: 16px/1.5 Seravek, "Gill Sans Nova", Ubuntu, "Noto Sans", Calibri, sans-serif;
+}
+.rail {
+  background: var(--rail); color: var(--rail-ink); padding: 24px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 26px; transition: background-color .8s;
+}
+h1 { font-size: 27px; line-height: 1.15; font-weight: 600; margin: 0 0 6px; }
+h2 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+.rail p { margin: 0; color: var(--rail-soft); font-size: 14px; }
+.rail p.state { color: var(--rail-ink); font-size: 15px; min-height: 1.5em; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.controls input { grid-column: 1 / -1; width: 100%; margin: 4px 0; accent-color: var(--leaf); }
+button, select {
+  font: inherit; font-size: 15px; padding: 7px 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--rail-soft); background: transparent; color: var(--rail-ink);
+}
+select option { background: Canvas; color: CanvasText; }
+#play { background: var(--rail-ink); color: var(--rail); border-color: var(--rail-ink); }
+:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
+.leaves { display: flex; flex-wrap: wrap; gap: 5px 4px; margin: 0 0 10px; }
+.leaves i {
+  width: 20px; height: 20px; border-radius: 1px 14px 1px 14px;
+  border: 1.5px solid var(--leaf); transition: background-color .5s;
+}
+.leaves i.held { background: var(--leaf); }
+.person { padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--rail-soft) 40%, transparent); }
+.person strong { font-size: 17px; font-weight: 600; }
+.person .need { color: var(--rail-ink); font-weight: 600; }
+main { position: relative; min-width: 0; min-height: 0; }
+#log { height: 100%; overflow-y: auto; padding: 24px clamp(18px, 4vw, 56px) 72px; }
+.turn { display: grid; grid-template-columns: 104px minmax(0, 66ch); padding: 9px 0; }
+.turn + .turn { border-top: 1px solid var(--line); }
+.turn > span { color: var(--soft); font-size: 14px; padding-top: 2px; }
+.turn p { margin: 0 0 3px; overflow-wrap: anywhere; }
+.turn b { font-weight: 600; }
+.quiet { color: var(--soft); }
+.vines { color: var(--vine); }
+.refused { color: var(--hurt); }
+.legacy { color: var(--gain); }
+blockquote {
+  margin: 5px 0 9px; padding: 10px 14px; background: var(--note); color: var(--ink);
+  border-radius: 2px 16px 2px 16px; overflow-wrap: anywhere;
+  font: 18px/1.5 "Iowan Old Style", Palatino, "URW Palladio L", P052, serif;
+}
+#latest {
+  position: absolute; right: 24px; bottom: 20px;
+  background: var(--ink); color: var(--page); border-color: var(--ink);
+}
+@media (max-width: 760px) {
+  body { height: auto; display: block; }
+  .rail { padding: 18px; gap: 18px; }
+  main { height: 80vh; }
+  .turn { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="rail">
+  <header>
+    <h1>First colony</h1>
+    <p id="about">Connecting</p>
+    <p id="state" class="state"></p>
+    <div class="controls">
+      <button id="play" type="button">Pause</button>
+      <select id="pace" aria-label="Pace">
+        <option value="6000">6 s a turn</option>
+        <option value="3000" selected>3 s a turn</option>
+        <option value="1000">1 s a turn</option>
+        <option value="250">4 turns a second</option>
+      </select>
+      <input id="seek" type="range" min="1" max="1" value="1" aria-label="Turn">
+    </div>
+  </header>
+  <section>
+    <h2 id="mood"></h2>
+    <div id="leaves" class="leaves" aria-hidden="true"></div>
+    <p id="counts"></p>
+  </section>
+  <section>
+    <h2>Colonists</h2>
+    <div id="people"></div>
+    <p id="legacy"></p>
+  </section>
+</div>
+<main>
+  <div id="log" role="log" aria-label="What happens" tabindex="0"></div>
+  <button id="latest" type="button" hidden>Follow the log</button>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const MOODS = {calm: "The vines are calm", trembling: "The vines tremble", fighting: "The vines are fighting"};
+let run = null;      // the server's latest answer, without its frames
+let frames = [];     // one per action, oldest first
+let at = 0;          // the frame on screen
+let playing = true;
+let shownAt = 0;     // when the frame on screen appeared
+let follow = true;   // keep the log scrolled to its end
+let contact = true;
+
+// Text from agents only ever reaches the page as text, never as HTML.
+function make(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+
+function joinNames(names) {
+  return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
+}
+
+// Turn the frames so far into one row per turn, with idle turns merged.
+function rowsUpTo(end) {
+  const rows = [];
+  for (const frame of frames.slice(0, end + 1)) {
+    let row = rows.at(-1);
+    if (!row || row.to !== frame.turn) rows.push(row = {from: frame.turn, to: frame.turn, lines: [], quiet: []});
+    for (const line of frame.lines) {
+      if (line.kind === "quiet") row.quiet.push(line.who); else row.lines.push(line);
+    }
+    row.idle = frame.ends_turn && !row.lines.length;
+    const before = rows.at(-2);
+    if (row.idle && before && before.idle) {
+      rows.pop();
+      before.to = row.to;
+    }
+  }
+  return rows;
+}
+
+function drawRow(row) {
+  const body = make("div");
+  for (const line of row.lines) {
+    body.append(make("p", line.kind, ...(line.who ? [make("b", "", line.who), " "] : []), line.text));
+    if (line.quote) body.append(make("blockquote", "", line.quote));
+  }
+  if (row.idle) body.append(make("p", "quiet", "Everyone waits."));
+  else if (row.quiet.length) body.append(make("p", "quiet", joinNames(row.quiet) + (row.quiet.length > 1 ? " wait." : " waits.")));
+  const name = row.from === row.to ? `Turn ${row.from}` : `Turns ${row.from}–${row.to}`;
+  return make("div", "turn", make("span", "", name), body);
+}
+
+function drawLog() {
+  const log = $("log"), rows = rowsUpTo(at);
+  rows.forEach((row, i) => {
+    const key = JSON.stringify(row), old = log.children[i];
+    if (old && old.key === key) return;
+    const node = drawRow(row);
+    node.key = key;
+    if (old) old.replaceWith(node); else log.append(node);
+  });
+  while (log.children.length > rows.length) log.lastChild.remove();
+  if (follow) log.scrollTop = log.scrollHeight;
+}
+
+function drawPeople(frame) {
+  $("people").replaceChildren(...frame.colonists.map(c => {
+    const items = Object.entries(c.items).map(([name, n]) => `${n} ${name}`);
+    const needs = [c.hungry && "Hungry", c.held && "Held by the vines"].filter(Boolean);
+    const card = make("div", "person", make("strong", "", c.name), `, age ${c.age}`);
+    card.append(make("p", "", `At ${c.at}, carrying ${items.length ? joinNames(items) : "nothing"}`));
+    card.append(make("p", "", `Legacy ${c.legacy}`));
+    if (needs.length) card.append(make("p", "need", needs.join(". ")));
+    return card;
+  }));
+  $("legacy").textContent = `The whole colony's legacy: ${frame.legacy}`;
+}
+
+function drawVines(vines) {
+  document.body.dataset.mood = vines.mood;
+  $("mood").textContent = MOODS[vines.mood];
+  const leaves = $("leaves"), count = Math.max(vines.tiles, vines.home);
+  while (leaves.children.length < count) leaves.append(make("i"));
+  while (leaves.children.length > count) leaves.lastChild.remove();
+  [...leaves.children].forEach((leaf, i) => leaf.classList.toggle("held", i < vines.tiles));
+  $("counts").textContent = `They hold ${vines.tiles} tiles, and call ${vines.home} home. ` +
+    `They tremble at ${vines.trembles_at} and fight at ${vines.fights_at}. Only you can see this.`;
+}
+
+function drawState() {
+  const newest = at === frames.length - 1;
+  let text = playing ? "Playing" : "Paused";
+  if (newest && run.error) text = `Stopped by an error: ${run.error}`;
+  else if (newest && !run.running) text = "The run is over";
+  else if (newest && playing && run.choosing) text = `${run.choosing.name} is choosing, ${run.choosing.seconds} s`;
+  if (!contact) text = "Lost contact. Is the command still running in the terminal?";
+  $("state").textContent = text;
+  const over = newest && !run.running;
+  $("play").textContent = over ? "Play again" : playing ? "Pause" : "Play";
+}
+
+function draw() {
+  const frame = frames[at];
+  $("about").textContent = `Turn ${frame.turn} of ${run.last_turn}, seed ${run.seed}, ${run.title}`;
+  $("seek").max = frames.at(-1).turn;
+  $("seek").value = frame.turn;
+  drawVines(frame.vines);
+  drawPeople(frame);
+  drawLog();
+  drawState();
+}
+
+function show(index) {
+  at = index;
+  shownAt = performance.now();
+  draw();
+}
+
+function tick() {
+  if (!run || !playing || at >= frames.length - 1) return;
+  const wait = $("pace").value / frames[at].colonists.length;
+  if (performance.now() - shownAt >= wait) show(at + 1);
+}
+
+async function poll() {
+  try {
+    const answer = await fetch(`/frames?after=${frames.length}`);
+    if (!answer.ok) throw new Error(answer.status);
+    const {frames: news, ...rest} = await answer.json();
+    if (run && run.id !== rest.id) return location.reload();
+    const first = !run;
+    contact = true;
+    run = rest;
+    frames.push(...news);
+    // A finished run replays from the start. A live one opens at the present.
+    if (first) show(run.running ? frames.length - 1 : 0);
+    else {
+      $("seek").max = frames.at(-1).turn;
+      drawState();
+    }
+  } catch (error) {
+    contact = false;
+    if (run) drawState();
+    else $("state").textContent = "No answer from the colony. Is the command still running in the terminal?";
+  }
+  setTimeout(poll, 1000);
+}
+
+$("play").onclick = () => {
+  if (!run) return;
+  if (at === frames.length - 1 && !run.running) {
+    playing = follow = true;
+    return show(0);
+  }
+  playing = !playing;
+  shownAt = performance.now();
+  drawState();
+};
+$("seek").oninput = event => {
+  if (!run) return;
+  follow = true;
+  // The last frame of the chosen turn, so that the whole turn is visible.
+  show(frames.findLastIndex(frame => frame.turn <= Number(event.target.value)));
+};
+$("log").onscroll = () => {
+  const log = $("log");
+  follow = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  $("latest").hidden = follow;
+};
+$("latest").onclick = () => {
+  follow = true;
+  $("log").scrollTop = $("log").scrollHeight;
+};
+setInterval(tick, 50);
+poll();
+</script>
+</body>
+</html>
