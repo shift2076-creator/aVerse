@@ -6,7 +6,7 @@ A local multi-agent lab. Give several AI agents a universe and a clue, then watc
 
 ## First world
 
-A first colony on a world where vines are the dominant species. Two factions have left scattered clues: live in balance with the vines and enjoy a carefree life, or push them back to reveal treasures and wonders, knowing that cornered vines fight back.
+A first colony on a world where vines are the dominant species. Three agents share one task: make life better for future generations. Scattered clues point to two approaches: live in balance with the vines, or push them back to reveal treasures and wonders, knowing that cornered vines fight back.
 
 ## Proposed design
 
