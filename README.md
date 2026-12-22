@@ -2,11 +2,27 @@
 
 A local multi-agent lab. Give several AI agents a universe and a clue, then watch them discover and build.
 
-**Status:** planning. There is no code yet, and the model setup is still open.
+**Status:** the rules of the first world work and are tested. No AI model plays yet, and the model setup is still open.
 
 ## First world
 
 A first colony on a world where vines are the dominant species. Three agents share one task: make life better for future generations. Scattered clues point to two approaches: live in balance with the vines, or push them back to reveal treasures and wonders, knowing that cornered vines fight back.
+
+## Try it
+
+This needs Python 3.10 or newer and nothing else. Watch a scripted colony live for 180 turns, then run the tests:
+
+```
+python3 -m averse befriend
+python3 -m averse push-back --seed 2
+python3 -m unittest
+```
+
+- `averse/world.py` holds the true rules.
+- `averse/first_colony.py` holds the map, the clues and the treasures.
+- `averse/scripted.py` holds two scripted ways of life that check the rules.
+
+Life spans are the only random part. They come from the seed, so the same seed and actions always give the same world.
 
 ## Proposed design
 
@@ -26,5 +42,5 @@ A first colony on a world where vines are the dominant species. Three agents sha
 ## First steps
 
 1. Check that the chosen model loads on the lab machine.
-2. Build the smallest world: a small grid, a few hidden rules and one agent, with tests for the rules.
-3. Add more agents and the shared notebook.
+2. Let three agents play the first world in place of the scripts.
+3. Compare their lives with those of a control group in an untouched world.
