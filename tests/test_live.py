@@ -1,11 +1,13 @@
 import contextlib
 import io
 import json
+import tempfile
 import threading
 import unittest
 from http.client import HTTPConnection
+from pathlib import Path
 
-from averse.live import Show, make_server, snapshot
+from averse.live import Show, make_server, reopen, replay, snapshot
 from averse.scripted import FINAL_NOTES, LIVES
 from averse.world import World, parse
 
@@ -97,6 +99,61 @@ class Frames(unittest.TestCase):
             thread.join(10)
         self.assertFalse(show.since(0)["running"])
         self.assertIn("the model went away", show.since(0)["error"])
+
+
+class SavedRuns(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "run.json"
+
+    def save(self, choose, turns=60):
+        show = Show(World(seed=1), turns, "test", self.path)
+        with contextlib.redirect_stderr(io.StringIO()):
+            show.play(choose)
+        return show
+
+    def test_a_saved_run_plays_back_the_same(self):
+        show = self.save(script("push-back"))
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            saved, again = reopen(self.path)
+        self.assertEqual(again.frames, show.frames)
+        self.assertEqual(printed.getvalue(), "")
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_a_run_that_breaks_midway_keeps_every_action(self):
+        choose = script("push-back")
+
+        def breaks(world):
+            if world.turn == 30:
+                raise RuntimeError("the model went away")
+            return choose(world)
+
+        self.save(breaks)
+        saved, again = reopen(self.path)
+        self.assertEqual(len(saved["actions"]), 29 * 3)
+        self.assertEqual(again.frames, played(turns=60).frames[:29 * 3 + 1])
+        carried_on = Show(World(seed=1), 60, "test")
+        carried_on.play(replay(saved, None, choose))
+        self.assertEqual(carried_on.frames, played(turns=60).frames)
+
+    def test_rerun_from_a_turn_changes_only_what_follows(self):
+        show = self.save(script("push-back"))
+        saved, _ = reopen(self.path)
+        rerun = Show(World(seed=1), 60, "test")
+        rerun.play(replay(saved, 20, script("befriend")))
+        past = 1 + 19 * 3
+        self.assertEqual(rerun.frames[:past], show.frames[:past])
+        self.assertNotEqual(rerun.frames[past:], show.frames[past:])
+        self.assertEqual(rerun.frames[-1]["turn"], 60)
+
+    def test_warns_when_a_replay_differs(self):
+        self.save(script("push-back"), turns=5)
+        saved = json.loads(self.path.read_text())
+        self.path.write_text(json.dumps({**saved, "check": saved["check"] ^ 1}))
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            reopen(self.path)
+        self.assertIn("rules have changed", printed.getvalue())
 
 
 class Server(unittest.TestCase):

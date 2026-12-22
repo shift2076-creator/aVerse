@@ -26,6 +26,15 @@ python3 -m averse.live push-back
 
 Open the address it prints. You can pause, change the pace and drag back to any turn. Press Ctrl+C in the terminal to stop. Add `--think 5` to make each colonist take 5 seconds to choose, as a slow model would. The screen is served on localhost only.
 
+Every run is saved after each action, in `runs/`, which git ignores. The command prints the file's name. Watch a saved run again, or go back to a turn and carry on from there in another way, which is saved as a new run:
+
+```
+python3 -m averse.live --load runs/FILE.json
+python3 -m averse.live befriend --load runs/FILE.json --before-turn 40
+```
+
+Without `--before-turn`, the second command carries on from where the saved run stopped. A replay follows the current rules, and warns if they have changed since.
+
 - `averse/world.py` holds the true rules.
 - `averse/first_colony.py` holds the map, the clues and the treasures.
 - `averse/scripted.py` holds two scripted ways of life that check the rules.
