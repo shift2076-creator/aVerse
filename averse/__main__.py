@@ -7,7 +7,7 @@ from averse.world import World
 
 
 def draw(world):
-    marks = {"rock": "#", "water": "W", "start": "S", "soil": "."}
+    marks = {"rock": "#", "water": "W", "village": "V", "soil": "."}
     rows = {}
     for (x, y), tile in sorted(world.tiles.items(), key=lambda t: t[0][::-1]):
         mark = str(tile.level) if tile.level else marks[tile.kind]
@@ -27,18 +27,20 @@ def main():
     args = parser.parse_args()
     world = play(World(args.seed), args.way, args.turns)
     for event in world.events:
-        print(f"{event['turn']:>4}  {event['who']:<7} {event['text']}")
+        print(f"{event['turn']:>4}  {event['who']:<9} {event['text']}")
+        if event["quote"]:
+            print(f"{'':16}\"{event['quote']}\"")
     print(f"\nThe land after {args.turns} turns "
-          "(1-3 vines, H heart, p plot, W spring, # rock, S start)\n")
+          "(1-3 vines, H heart, p plot, W spring, # rock, V village)\n")
     print(draw(world))
     print("\nWhat each life added, and how easy it was")
     for life in world.scores():
-        print(f"{life['name']:<7} arrived turn {life['arrived']:>3}, "
+        print(f"{life['name']:<9} arrived turn {life['arrived']:>3}, "
               f"legacy {life['legacy']:>2}, "
               f"{life['easy']:>2} of {life['turns']:>2} easy ({life['share']:.0%})")
     print(f"\nLegacy of the whole colony: {sum(g['points'] for g in world.legacy)}")
     for gain in world.legacy:
-        print(f"{gain['turn']:>4}  {gain['by']:<7} +{gain['points']} {gain['what']}")
+        print(f"{gain['turn']:>4}  {gain['by']:<9} +{gain['points']} {gain['what']}")
 
 
 if __name__ == "__main__":
