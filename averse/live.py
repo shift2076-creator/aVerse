@@ -119,10 +119,15 @@ class Show:
         self.running = True
         self.error = None
         self.choosing = None  # (name, when they started to choose)
-        self.frames = [{
+        self.frames = [self._opening()]
+
+    def _opening(self):
+        """The frame before anyone has acted."""
+        world = self.world
+        return {
             "turn": world.turn, "say": None,
             "lines": [tell(event) for event in world.events], **snapshot(world),
-        }]
+        }
 
     def play(self, choose):
         """Ask choose(world) for the arguments of each World.act until the end.
@@ -131,7 +136,7 @@ class Show:
         It can return None to end the run early.
         """
         try:
-            while self.world.turn <= self.last_turn:
+            while self.world.colonists and self.world.turn <= self.last_turn:
                 self.choosing = self.world.current.name, time.monotonic()
                 choice = choose(self.world)
                 if choice is None:
@@ -220,7 +225,7 @@ def reopen(path):
     return saved, show
 
 
-def make_server(show, port):
+def make_server(show, port, page=PAGE):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             # Another website must not read this through a name of its own.
@@ -229,7 +234,7 @@ def make_server(show, port):
                 return self.send_error(403)
             url = urlsplit(self.path)
             if url.path == "/":
-                return self._send("text/html; charset=utf-8", PAGE.read_bytes())
+                return self._send("text/html; charset=utf-8", page.read_bytes())
             if url.path in FONTS:
                 font = (PAGE.parent / url.path[1:]).read_bytes()
                 return self._send("font/woff2", font)
