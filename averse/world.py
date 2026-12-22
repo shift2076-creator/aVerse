@@ -31,6 +31,10 @@ NOTE_WORDS = 100
 FINAL_NOTES_SHOWN = 3
 STORE_LIMIT = 10
 
+TREASURE_POINTS = 5
+DISCOVERY_POINTS = 1
+HELP_POINTS = 1
+
 FOODS = ("fruit", "crop", "ration")
 GIFTS = {"water": 1, "compost": 2}
 RECIPES = {("fibre", "resin"): "torch", ("ash", "fruit"): "compost"}
@@ -74,6 +78,7 @@ class Tile:
     treasure: str | None = None
     deep: bool = False
     building: str | None = None
+    builder: str | None = None
     store: Counter = field(default_factory=Counter)
 
 
@@ -137,6 +142,7 @@ class World:
         self.notebook = []
         self.opened = set()
         self.lives = []  # finished lives
+        self.legacy = []  # what each colonist added for those who follow
         self._load(scenario)
         self.colonists = [self._arrive(age, None) for age in self.founder_ages]
         self._next = 0
@@ -203,9 +209,39 @@ class World:
         }
 
     def scores(self):
-        """Share of easy turns for each life, in order of arrival."""
+        """Comfort and legacy of each life, in order of arrival.
+
+        The share of easy turns says how comfortable a life was. Legacy is
+        what it added for others, and can keep growing after death.
+        """
         living = [self._life(c) for c in self.colonists if c.turns]
-        return sorted(self.lives + living, key=lambda life: life["order"])
+        lives = sorted(self.lives + living, key=lambda life: life["order"])
+        return [
+            {**life, "legacy": sum(
+                gain["points"] for gain in self.legacy if gain["by"] == life["name"]
+            )}
+            for life in lives
+        ]
+
+    def _credit(self, name, what, points):
+        """Add to a colonist's legacy. Nothing counts twice."""
+        if all((gain["by"], gain["what"]) != (name, what) for gain in self.legacy):
+            self.legacy.append(
+                {"turn": self.turn, "by": name, "what": what, "points": points}
+            )
+
+    def _discover(self, c, what):
+        """Credit the first colonist who makes something happen."""
+        what = f"discovered: {what}"
+        if all(gain["what"] != what for gain in self.legacy):
+            self._credit(c.name, what, DISCOVERY_POINTS)
+
+    def _helped(self, c, tile):
+        """Credit a builder, once per kind of building and later colonist."""
+        if tile.builder and self._order[c.name] > self._order[tile.builder]:
+            self._credit(
+                tile.builder, f"{tile.building} helped {c.name}", HELP_POINTS
+            )
 
     def _life(self, c):
         return {
@@ -373,6 +409,8 @@ class World:
             raise Refused(f"There is {tile.kind} at {label(pos)}.")
         if tile.level == THICKET and not self.welcome(c, tile.stand):
             raise Refused(f"The thicket at {label(pos)} does not let you through.")
+        if tile.level == THICKET:
+            self._discover(c, "thickets open for friends")
         c.pos = pos
         return {"text": f"Moves to {label(pos)}."}
 
@@ -387,19 +425,26 @@ class World:
         item = action.get("item")
         where = label(pos)
         if item == "water" and (tile.kind == "water" or tile.building == "cistern"):
-            pass
+            self._helped(c, tile)
         elif item == "fruit" and tile.level and not tile.items["fruit"]:
-            trellis = any(
-                self.tiles[p].building == "trellis" for p in self.neighbours(pos)
-            )
-            if self.cornered(tile.stand) or not (trellis or self.welcome(c, tile.stand)):
+            trellises = [
+                self.tiles[p] for p in self.neighbours(pos)
+                if self.tiles[p].building == "trellis"
+            ]
+            friend = self.welcome(c, tile.stand)
+            if self.cornered(tile.stand) or not (trellises or friend):
                 raise Refused(f"The vine at {where} closes over its fruit.")
             if not self.has_fruit(tile):
                 raise Refused(f"There is no fruit at {where} now.")
+            if friend:
+                self._discover(c, "vines feed their friends")
+            else:
+                self._helped(c, trellises[0])
             tile.fruit_turn = self.turn + FRUIT_EVERY
         elif item == "crop" and tile.building == "plot":
             if self.turn < tile.fruit_turn:
                 raise Refused(f"The crop at {where} is not ripe yet.")
+            self._helped(c, tile)
             tile.fruit_turn = self.turn + FRUIT_EVERY
         elif item == "ash" and tile.ash:
             tile.ash = 0
@@ -407,6 +452,7 @@ class World:
             tile.items[item] -= 1
         elif isinstance(item, str) and tile.store[item] > 0:
             tile.store[item] -= 1
+            self._helped(c, tile)
         else:
             raise Refused(f"There is no {item} to take at {where}.")
         c.items[item] += 1
@@ -425,6 +471,7 @@ class World:
         grove = self.stands[stand]
         if not grove.fight and self.size(stand) * 2 < len(grove.home):
             grove.fight = FIGHT_TURNS
+            self._discover(c, "cornered vines fight")
 
     def _cut(self, c, action):
         pos, tile = self._vine(c, action)
@@ -442,6 +489,7 @@ class World:
             raise Refused("The fire will not take. This is the heart of the stand.")
         self._spend(c, {"torch": 1})
         tile.level, tile.ash = 0, ASH_TURNS
+        self._discover(c, "fire clears vines")
         self._harm(c, tile.stand, 3)
         return {"text": f"Burns the vine at {label(pos)}. Ash covers the tile."}
 
@@ -476,6 +524,7 @@ class World:
             c.items.update(items)
             raise Refused(f"{items[0]} and {items[1]} do not combine.")
         c.items[made] += 1
+        self._discover(c, f"how to make {made}")
         return {"text": f"Combines {items[0]} and {items[1]} into {made}."}
 
     def _dig(self, c, action):
@@ -490,6 +539,7 @@ class World:
             raise Refused(f"There is a door under {label(pos)}, but roots hold it shut.")
         found, tile.treasure = tile.treasure, None
         self.opened.add(found)
+        self._credit(c.name, f"opened the {found}", TREASURE_POINTS)
         gift = {
             "far-glass": "Looking at a stand now shows how many tiles it holds "
                          "and how many it calls home.",
@@ -508,7 +558,7 @@ class World:
         if tile.kind != "soil" or tile.level or tile.building:
             raise Refused(f"{label(pos)} is not bare soil.")
         self._spend(c, BUILDINGS[what])
-        tile.building = what
+        tile.building, tile.builder = what, c.name
         if what == "plot":
             tile.fruit_turn = self.turn + FRUIT_EVERY
         return {"text": f"Builds a {what} at {label(pos)}."}
@@ -649,7 +699,7 @@ class World:
             tile.level, tile.stand = SPROUT + tile.fertile, number
             if tile.building:
                 self._record("vines", f"Destroy the {tile.building} at {label(pos)}.")
-                tile.building = None
+                tile.building = tile.builder = None
                 tile.items.update(+tile.store)
                 tile.store.clear()
         self._hold(number, stand)

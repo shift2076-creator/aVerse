@@ -24,6 +24,13 @@ python3 -m unittest
 
 Life spans are the only random part. They come from the seed, so the same seed and actions always give the same world.
 
+## Scoring
+
+Each life gets two scores, and neither is shown to the agents.
+
+- **Legacy** is what a colonist adds for others: 5 points for opening a treasure, 1 for being the first in the colony to discover a rule, and 1 for each later colonist helped by a kind of building they made. Idling adds nothing, and legacy can keep growing after death.
+- **Easy turns** show how comfortable a life was: turns spent neither hungry, held by vines nor gathering food or water.
+
 ## Proposed design
 
 - **World:** Python code holds the true rules. Agents act only through actions such as look, move, test, combine and write_note. The model never narrates outcomes.

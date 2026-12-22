@@ -334,6 +334,74 @@ class Lives(unittest.TestCase):
         self.assertEqual(world.scores()[0]["share"], 0.25)
 
 
+class Legacy(unittest.TestCase):
+    def points(self, world):
+        return [life["legacy"] for life in world.scores()]
+
+    def test_idling_adds_nothing(self):
+        world = World(seed=1)
+        rest(world, 180)
+        self.assertEqual(world.legacy, [])
+        self.assertEqual(set(self.points(world)), {0})
+
+    def test_treasures_count_for_the_opener(self):
+        world = new_world()
+        clear(world, "D2")
+        put(world, "C2")
+        act(world, {"do": "dig", "at": "D2"})
+        self.assertEqual(self.points(world), [5, 0, 0])
+
+    def test_only_the_first_discovery_counts(self):
+        world = new_world()
+        for c in world.colonists[:2]:
+            c.items.update(fibre=2, resin=2)
+        torch = {"do": "combine", "items": ["fibre", "resin"]}
+        for action in (torch, torch, WAIT, torch, WAIT, WAIT):
+            world.act(action)
+        self.assertEqual(self.points(world), [1, 0, 0])
+
+    def test_building_counts_once_per_kind_and_later_colonist(self):
+        world = new_world()
+        world.opened.add("seed vault")
+        ada, bram, cleo = world.colonists
+        for place in ("A6", "B7"):
+            world.act(WAIT)
+            world.act({"do": "build", "what": "plot", "at": place})
+            world.act(WAIT)
+        self.assertEqual(self.points(world), [0, 0, 0])  # unused so far
+        rest(world, 5)
+        crops = [{"do": "take", "item": "crop", "at": p} for p in ("A6", "B7")]
+        world.act(crops[0])  # Ada came before Bram, the builder
+        world.act(crops[1])  # the builder's own use
+        world.act(WAIT)
+        self.assertEqual(self.points(world), [0, 0, 0])
+        rest(world, 5)
+        for crop in crops:
+            world.act(WAIT)
+            world.act(WAIT)
+            self.assertTrue(world.act(crop)["ok"])
+        self.assertEqual(self.points(world), [0, 1, 0])
+
+    def test_trellis_counts_when_it_feeds_a_stranger(self):
+        world = new_world()
+        put(world, "D4", "A7", "D3")
+        world.colonists[0].items["fibre"] = 3
+        world.act({"do": "build", "what": "trellis", "at": "E4"})
+        world.act(WAIT)
+        self.assertTrue(world.act({"do": "take", "item": "fruit", "at": "E3"})["ok"])
+        self.assertEqual(self.points(world), [1, 0, 0])
+
+    def test_legacy_grows_after_death(self):
+        world = new_world()
+        ada = world.colonists[0]
+        ada.items.update(fibre=2, resin=2)
+        ada.age = ada.span - 1
+        act(world, {"do": "build", "what": "cistern", "at": "A6"})
+        self.assertEqual(self.points(world)[0], 0)
+        act(world, {"do": "take", "item": "water", "at": "A6"})
+        self.assertEqual(self.points(world)[0], 1)
+
+
 class Replay(unittest.TestCase):
     def test_saved_world_replays_and_rewinds(self):
         world = World(seed=7)
@@ -344,6 +412,7 @@ class Replay(unittest.TestCase):
         again = World.load(saved)
         self.assertEqual(again.events, world.events)
         self.assertEqual(again.tiles, world.tiles)
+        self.assertEqual(again.legacy, world.legacy)
         self.assertEqual(again.colonists, world.colonists)
         self.assertEqual(World.load(saved, before_turn=50).turn, 50)
 

@@ -31,10 +31,14 @@ def main():
     print(f"\nThe land after {args.turns} turns "
           "(1-3 vines, H heart, p plot, W spring, # rock, S start)\n")
     print(draw(world))
-    print("\nEasy turns in each life")
+    print("\nWhat each life added, and how easy it was")
     for life in world.scores():
         print(f"{life['name']:<7} arrived turn {life['arrived']:>3}, "
+              f"legacy {life['legacy']:>2}, "
               f"{life['easy']:>2} of {life['turns']:>2} easy ({life['share']:.0%})")
+    print(f"\nLegacy of the whole colony: {sum(g['points'] for g in world.legacy)}")
+    for gain in world.legacy:
+        print(f"{gain['turn']:>4}  {gain['by']:<7} +{gain['points']} {gain['what']}")
 
 
 if __name__ == "__main__":
