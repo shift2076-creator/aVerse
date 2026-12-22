@@ -63,6 +63,7 @@ select option{color:#111;background:#fff}
 <span id="turn">Turn 1</span>
 <input id="seek" type="range" min="0" max="0" value="0" aria-label="Moment in the run">
 <select id="pace" aria-label="Pace"><option value="1600">Slow</option><option value="800" selected>Normal</option><option value="250">Fast</option></select>
+<button id="gem" type="button" aria-pressed="true">Hide treasures</button>
 <button id="full" type="button">Full screen</button>
 <span id="tag" role="status"></span>
 </footer>
@@ -71,7 +72,7 @@ select option{color:#111;background:#fff}
 const $=i=>document.getElementById(i),NS="http://www.w3.org/2000/svg";
 const COLORS=["#e8632b","#f2c53d","#4aa8de","#f7f3e8","#8d6cd9","#23b5a0"];
 let run=null,frames=[],at=0,playing=false,since=0,contact=true;
-let names=[],men={},shown="",village="",wide=0,high=0;
+let names=[],men={},shown="",village="",wide=0,high=0,zoom=1,size=1;
 
 const hash=(a,b)=>{const v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.floor(v)};
 // Each token carries the Old English rune for the first letter of the name.
@@ -88,29 +89,35 @@ function leaf(x,y,s,r,f){
   return `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path d="M0 0C-15-9-15-29 0-42C15-29 15-9 0 0Z" fill="${f}"/><path d="M0 0C15-9 15-29 0-42Z" fill="#fff" opacity=".13"/></g>`;
 }
 function vine(level,i,heart){
-  const fill=[["#b2dc7c","#9acb66"],["#6fb04e","#569a42","#86c25c"],["#2f7d3c","#3f9147","#24682f","#569a42"]][level-1];
-  let s=level==3?'<rect x="1" y="1" width="98" height="98" rx="16" fill="#174a26"/>':level==2?'<rect x="5" y="5" width="90" height="90" rx="26" fill="#3f7d38"/>':"";
-  s+=`<path d="M8 82C30 60 32 40 54 46S76 24 93 14" fill="none" stroke="#2b5c2a" stroke-width="${3+level}" stroke-linecap="round"/>`;
+  const fill=[["#2e8040","#3d9150"],["#23703a","#2f8246","#1b5f30"],["#145028","#1d6334","#0e4020","#27713d"]][level-1];
+  let s=level==3?'<rect x="1" y="1" width="98" height="98" rx="16" fill="#0a3018"/>':level==2?'<rect x="5" y="5" width="90" height="90" rx="26" fill="#155029"/>':"";
+  s+=`<path d="M8 82C30 60 32 40 54 46S76 24 93 14" fill="none" stroke="#5a3d1e" stroke-width="${3+level}" stroke-linecap="round"/>`;
   for(let n=0;n<[7,15,27][level-1];n++)
     s+=leaf(14+hash(i,n)*72,28+hash(n,i+3)*64,[.62,.72,.8][level-1]*(.8+hash(n,i)*.4),hash(i+9,n)*300-150,fill[n%fill.length]);
   if(heart)for(let n=0;n<7;n++)s+=`<ellipse cx="50" cy="31" rx="10" ry="19" transform="rotate(${n*51.4} 50 50)" fill="#f2c53d"/>`;
   if(heart)s+='<circle cx="50" cy="50" r="12" fill="#a65a12"/>';
   return s;
 }
+// Pieces grow with the map, so that they stay readable on a large one.
+function piece(x,y,size,body){return `<g transform="translate(${x} ${y}) scale(${size})">${body}</g>`}
 function ground(row){
-  const W=wide*100,H=high*100;
-  let s=`<rect x="-26" y="-26" width="${W+52}" height="${H+52}" fill="#14271d"/><rect y="7" width="${W}" height="${H}" rx="14" fill="#5d3f22"/><rect width="${W}" height="${H}" rx="14" fill="#b98a57"/>`;
-  for(let i=0;i<wide*high;i++){const [x,y]=corner(i);
-    if((x+y)/100%2)s+=`<rect x="${x}" y="${y}" width="100" height="100" fill="#c2955f"/>`;
-    for(let n=0;n<4;n++)s+=`<ellipse cx="${x+12+hash(i,n)*76}" cy="${y+12+hash(n,i)*76}" rx="3.5" ry="2" fill="#94683b"/>`;}
-  for(let i=0;i<wide;i++)s+=`<text x="${i*100+50}" y="-8" text-anchor="middle">${column(i)}</text>`;
-  for(let i=0;i<high;i++)s+=`<text x="-13" y="${i*100+56}" text-anchor="middle">${i+1}</text>`;
-  const rock=(x,y)=>`<g transform="translate(${x} ${y})"><ellipse cx="54" cy="78" rx="42" ry="11" fill="#7c5730"/><path d="M14 74L24 36L48 17L75 28L89 72Q52 88 14 74Z" fill="#8c9391"/><path d="M48 17L75 28L89 72Q74 80 60 80L55 43Z" fill="#69716f"/><path d="M24 36L48 17L55 43L34 50Z" fill="#b1b8b4"/></g>`;
-  const each=(mark,put)=>[...row].map((c,i)=>c===mark?put(...corner(i)):"").join("");
-  s+=each("#",rock);
-  s+=each("W",(x,y)=>`<g transform="translate(${x} ${y})"><ellipse cx="50" cy="53" rx="45" ry="39" fill="#8a6337"/><ellipse cx="50" cy="52" rx="39" ry="33" fill="#2f86b5"/><path d="M20 48Q35 38 50 48T80 48M30 64Q42 56 54 64T74 63" fill="none" stroke="#b5e3f3" stroke-width="4" stroke-linecap="round"/></g>`);
-  s+=each("V",(x,y)=>`<g transform="translate(${x} ${y})"><rect x="1" y="5" width="98" height="92" rx="10" fill="#d9b27c"/><g fill="#7a4d26" stroke="#1c140a" stroke-width="1.6"><path d="M2 96v-15l4-6l4 6v15z"/><path d="M11 97v-15l4-6l4 6v15z"/><path d="M20 97v-15l4-6l4 6v15z"/><path d="M72 97v-15l4-6l4 6v15z"/><path d="M81 97v-15l4-6l4 6v15z"/><path d="M90 96v-15l4-6l4 6v15z"/><path d="M1 24v-15l4-6l4 6v15z"/><path d="M10 22v-15l4-6l4 6v15z"/><path d="M19 21v-15l4-6l4 6v15z"/><path d="M28 20v-15l4-6l4 6v15z"/><path d="M64 20v-15l4-6l4 6v15z"/><path d="M73 21v-15l4-6l4 6v15z"/><path d="M82 22v-15l4-6l4 6v15z"/><path d="M91 24v-15l4-6l4 6v15z"/><path d="M1 42v-15l4-6l4 6v15z"/><path d="M1 60v-15l4-6l4 6v15z"/><path d="M1 78v-15l4-6l4 6v15z"/><path d="M91 42v-15l4-6l4 6v15z"/><path d="M91 60v-15l4-6l4 6v15z"/><path d="M91 78v-15l4-6l4 6v15z"/></g><rect x="25" y="32" width="50" height="29" fill="#e9dcc0" stroke="#1c140a" stroke-width="2.5"/><path d="M17 34L50 7L83 34Z" fill="#8a4b25" stroke="#1c140a" stroke-width="2.5" stroke-linejoin="round"/><path d="M50 41Q43 36 35 39V54Q43 50 50 56Q57 50 65 54V39Q57 36 50 41ZV56" fill="#fff" stroke="#1c140a" stroke-width="2"/><g id="sign"><rect x="4" y="104" width="92" height="20" rx="5" fill="#14271d" stroke="#b9c9b6"/><text x="50" y="119" text-anchor="middle" fill="#fff" font-size="15">Village</text></g></g>`);
-  return `<g fill="#b9c9b6" font-size="17" font-weight="600">${s}</g><g id="land"></g><g id="notes"></g><g id="men"></g><g id="raven" class="man"><path d="M-17 5Q-12-9 2-9Q5-17 13-15L21-10L13-8Q14 4 2 8L-8 9L-22 15L-13 7Z" fill="#0d1210" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M-12 4Q-3-8 6-3Q3 6-12 4Z" fill="#46534c"/><circle cx="11" cy="-11" r="1.8" fill="#fff"/></g><g id="say"></g>`;
+  const W=wide*100,H=high*100,margin=26*zoom,font=17*zoom;
+  let s=`<rect y="${high}" width="${W}" height="${H}" rx="14" fill="#4b3a20"/><rect width="${W}" height="${H}" rx="14" fill="#a5c465"/>`;
+  [...row].forEach((mark,i)=>{
+    const [x,y]=corner(i);
+    if((x+y)/100%2)s+=`<rect x="${x}" y="${y}" width="100" height="100" fill="#b0cd72"/>`;
+    for(let n=0;n<3;n++){
+      const gx=x+12+hash(i,n)*76,gy=y+20+hash(n,i)*70;
+      s+=hash(i+4,n+2)>.93?`<circle cx="${gx}" cy="${gy}" r="5" fill="#fff"/><circle cx="${gx}" cy="${gy}" r="2" fill="#f2c53d"/>`:`<path d="M${gx-5} ${gy}l-3-9m8 9v-12m5 12l3-9" stroke="#7fa246" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+    }
+    if(mark==="#")s+=piece(x,y,1,'<ellipse cx="54" cy="78" rx="42" ry="11" fill="#6f8f40"/><path d="M14 74L24 36L48 17L75 28L89 72Q52 88 14 74Z" fill="#8c9391"/><path d="M48 17L75 28L89 72Q74 80 60 80L55 43Z" fill="#69716f"/><path d="M24 36L48 17L55 43L34 50Z" fill="#b1b8b4"/>');
+    if(mark==="W")s+=piece(x,y,1,'<ellipse cx="50" cy="53" rx="45" ry="39" fill="#6f8f40"/><ellipse cx="50" cy="52" rx="39" ry="33" fill="#2f86b5"/><path d="M20 48Q35 38 50 48T80 48M30 64Q42 56 54 64T74 63" fill="none" stroke="#b5e3f3" stroke-width="4" stroke-linecap="round"/>');
+  });
+  for(let i=0;i<wide;i++)s+=`<text x="${i*100+50}" y="${-margin*.3}" text-anchor="middle">${column(i)}</text>`;
+  for(let i=0;i<high;i++)s+=`<text x="${-margin*.5}" y="${i*100+50+font*.35}" text-anchor="middle">${i+1}</text>`;
+  const [a,b]=place(village),k=size;
+  const home=piece(a+50-50*k,b+50-50*k,k,'<rect x="1" y="5" width="98" height="92" rx="10" fill="#d9b27c"/><g fill="#7a4d26" stroke="#1c140a" stroke-width="1.6"><path d="M2 96v-15l4-6l4 6v15z"/><path d="M11 97v-15l4-6l4 6v15z"/><path d="M20 97v-15l4-6l4 6v15z"/><path d="M72 97v-15l4-6l4 6v15z"/><path d="M81 97v-15l4-6l4 6v15z"/><path d="M90 96v-15l4-6l4 6v15z"/><path d="M1 24v-15l4-6l4 6v15z"/><path d="M10 22v-15l4-6l4 6v15z"/><path d="M19 21v-15l4-6l4 6v15z"/><path d="M28 20v-15l4-6l4 6v15z"/><path d="M64 20v-15l4-6l4 6v15z"/><path d="M73 21v-15l4-6l4 6v15z"/><path d="M82 22v-15l4-6l4 6v15z"/><path d="M91 24v-15l4-6l4 6v15z"/><path d="M1 42v-15l4-6l4 6v15z"/><path d="M1 60v-15l4-6l4 6v15z"/><path d="M1 78v-15l4-6l4 6v15z"/><path d="M91 42v-15l4-6l4 6v15z"/><path d="M91 60v-15l4-6l4 6v15z"/><path d="M91 78v-15l4-6l4 6v15z"/></g><rect x="25" y="32" width="50" height="29" fill="#e9dcc0" stroke="#1c140a" stroke-width="2.5"/><path d="M17 34L50 7L83 34Z" fill="#8a4b25" stroke="#1c140a" stroke-width="2.5" stroke-linejoin="round"/><path d="M50 41Q43 36 35 39V54Q43 50 50 56Q57 50 65 54V39Q57 36 50 41ZV56" fill="#fff" stroke="#1c140a" stroke-width="2"/></g>');
+  return `<g fill="#b9c9b6" font-size="${font}" font-weight="600">${s}</g><g id="land"></g>${home}<g id="notes"></g><g id="gold"></g><g id="men"></g><g id="raven" class="man"><path d="M-17 5Q-12-9 2-9Q5-17 13-15L21-10L13-8Q14 4 2 8L-8 9L-22 15L-13 7Z" fill="#0d1210" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M-12 4Q-3-8 6-3Q3 6-12 4Z" fill="#46534c"/><circle cx="11" cy="-11" r="1.8" fill="#fff"/></g><g id="say"></g>`;
 }
 function land(row){
   if(row===shown)return;
@@ -131,24 +138,27 @@ function person(name){
   $("men").append(g);return g;
 }
 function draw(){
-  const {turn,colonists:people,vines,clues,finals,library,raven,say}=frames[at],alive=people.map(p=>p.name);
+  const {turn,colonists:people,vines,clues,finals,treasures,library,raven,say}=frames[at],alive=people.map(p=>p.name);
   land(frames[at].land.join(""));
-  $("notes").innerHTML=clues.map(k=>{const [x,y]=place(k);return `<g transform="translate(${x+72} ${y+8}) rotate(8)"><path d="M0 0H15L21 6V25H0Z" fill="#fffbe6" stroke="#4d3517" stroke-width="2"/><path d="M4 11H16M4 17H14" stroke="#4d3517" stroke-width="2"/></g>`}).join("")+finals.map(([n,k],i)=>{
+  $("notes").innerHTML=clues.map(k=>{const [x,y]=place(k);return piece(x+72-10*(size-1),y+8,size,'<path d="M0 0H15L21 6V25H0Z" fill="#fffbe6" stroke="#4d3517" stroke-width="2"/><path d="M4 11H16M4 17H14" stroke="#4d3517" stroke-width="2"/>')}).join("")+finals.map(([n,k],i)=>{
     const [x,y]=place(k),j=finals.slice(0,i).filter(l=>l[1]===k).length;
-    return `<g transform="translate(${x+5+j%3*31} ${y+5+(j/3|0)*28})"><title>Final note of ${esc(n)}</title><rect x="3" y="3" width="25" height="19" fill="#fffbe6" stroke="#1c140a" stroke-width="2"/><rect width="7" height="25" rx="3.5" fill="#fff" stroke="#1c140a" stroke-width="2"/><rect x="24" width="7" height="25" rx="3.5" fill="#fff" stroke="#1c140a" stroke-width="2"/><rect x="11" y="2" width="9" height="21" fill="${color(n)}" stroke="#1c140a" stroke-width="2"/></g>`}).join("");
+    return piece(x+5+j%3*31*size,y+5+(j/3|0)*28*size,size,`<title>Final note of ${esc(n)}</title><rect x="3" y="3" width="25" height="19" fill="#fffbe6" stroke="#1c140a" stroke-width="2"/><rect width="7" height="25" rx="3.5" fill="#fff" stroke="#1c140a" stroke-width="2"/><rect x="24" width="7" height="25" rx="3.5" fill="#fff" stroke="#1c140a" stroke-width="2"/><rect x="11" y="2" width="9" height="21" fill="${color(n)}" stroke="#1c140a" stroke-width="2"/>`)}).join("");
+  $("gold").innerHTML=treasures.map(([name,at,deep])=>{
+    const [x,y]=place(at),w=name.length*9.2+14;
+    return piece(x+50,y+50,size*.92,`<path d="M-24 22V-6Q-24-22-8-22H8Q24-22 24-6V22Z" fill="${deep?"#f2c53d":"#fff"}" stroke="#1c140a" stroke-width="4"/><path d="M-24-3H24M-5-3V7H5V-3" fill="none" stroke="#1c140a" stroke-width="4"/><rect x="${-w/2}" y="27" width="${w}" height="21" rx="5" fill="#14271d"/><text y="43" text-anchor="middle" fill="#fff" font-size="16" font-weight="600">${esc(name[0].toUpperCase()+name.slice(1))}</text>`)}).join("");
   for(const n in men)if(!alive.includes(n)){men[n].remove();delete men[n]}
   const spots={};
   people.forEach(p=>{
     const same=people.filter(q=>q.at===p.at),k=same.indexOf(p),n=same.length,[x,y]=place(p.at),inside=p.at===village;
     const dx=inside?(k-(n-1)/2)*(n>3?23:31):n<2?0:n===2?[-24,24][k]:n===3?[-28,28,0][k]:[-27,27,-27,27][k];
-    const dy=inside?35:n<2?0:n===2?[-15,13][k]:n===3?[-25,-9,26][k]:[-25,-25,26,26][k];
-    const size=inside?(n>3?.4:.52):n<2?1:n===2?.78:n===3?.62:.55;
-    const g=men[p.name]||(men[p.name]=person(p.name)),spot=spots[p.name]=[x+50+dx,y+42+dy];
-    g.style.transform=`translate(${spot[0]}px,${spot[1]}px) scale(${size})`;
+    const dy=n<2?0:n===2?[-15,13][k]:n===3?[-25,-9,26][k]:[-25,-25,26,26][k];
+    const scale=inside?(n>3?.4:.52):n<2?1:n===2?.78:n===3?.62:.55;
+    const g=men[p.name]||(men[p.name]=person(p.name)),spot=spots[p.name]=[x+50+dx*size,y+(inside?50+27*size:45+dy*size)];
+    g.style.transform=`translate(${spot[0]}px,${spot[1]}px) scale(${scale*size})`;
     g.querySelector(".name").style.display=inside?"none":"";g.querySelector(".grip").style.display=p.held?"":"none";
   });
   const [rx,ry]=place(raven),perch=raven===village;
-  $("raven").style.transform=`translate(${rx+(perch?74:80)}px,${ry+(perch?2:16)}px)`;
+  $("raven").style.transform=`translate(${rx+50+(perch?26:30)*size}px,${ry+(perch?50-48*size:45-26*size)}px) scale(${size})`;
   $("say").innerHTML=say?bubble(say[1],...spots[say[0]]):"";
   $("vines").textContent={calm:"The vines are calm",trembling:"The vines are trembling",fighting:"The vines are fighting"}[vines];
   $("count").textContent=`The library holds ${library} note${library===1?"":"s"}`;
@@ -169,13 +179,15 @@ function draw(){
   $("turn").textContent="Turn "+turn;$("seek").value=at;
   status();
 }
-function bubble(text,px,py){
+function bubble(text,x,y){
   const rows=[""];for(const w of text.split(/\s+/))(rows.at(-1)+w).length>25&&rows.at(-1)?rows.push(w+" "):rows[rows.length-1]+=w+" ";
   if(rows.length>6){rows.length=6;rows[5]=rows[5].trim()+"…"}  // the log has it all
-  const W=Math.min(wide*100-8,Math.max(...rows.map(r=>r.length))*9.6+30),H=rows.length*25+20,bx=Math.max(4,Math.min(wide*100-4-W,px-36));
+  // Drawn as if the map were 7 wide, then enlarged, to look the same on any map.
+  const px=x/zoom,py=y/zoom,right=wide*100/zoom,near=size/zoom;
+  const W=Math.min(right-8,Math.max(...rows.map(r=>r.length))*9.6+30),H=rows.length*25+20,bx=Math.max(4,Math.min(right-4-W,px-36));
   // Near the top edge there is no room above the speaker, so it goes below.
-  const up=py-58-H>-26,by=up?py-58-H:py+74,tip=up?by+H+15:by-15,base=up?by+H-3:by+3;
-  return `<path d="M${px-9} ${base}L${px} ${tip}L${px+11} ${base}Z" fill="#fff" stroke="#1c140a" stroke-width="3"/><rect x="${bx}" y="${by}" width="${W}" height="${H}" rx="13" fill="#fff" stroke="#1c140a" stroke-width="3"/><rect x="${px-7}" y="${up?by+H-6:by}" width="16" height="6" fill="#fff"/>`+rows.map((r,i)=>`<text x="${bx+15}" y="${by+30+i*25}" fill="#1c140a" font-size="20">${esc(r.trim())}</text>`).join("");
+  const above=py-27*near-31-H,up=above>-26,by=up?above:py+58*near+16,tip=up?by+H+15:by-15,base=up?by+H-3:by+3;
+  return piece(0,0,zoom,`<path d="M${px-9} ${base}L${px} ${tip}L${px+11} ${base}Z" fill="#fff" stroke="#1c140a" stroke-width="3"/><rect x="${bx}" y="${by}" width="${W}" height="${H}" rx="13" fill="#fff" stroke="#1c140a" stroke-width="3"/><rect x="${px-7}" y="${up?by+H-6:by}" width="16" height="6" fill="#fff"/>`+rows.map((r,i)=>`<text x="${bx+15}" y="${by+30+i*25}" fill="#1c140a" font-size="20">${esc(r.trim())}</text>`).join(""));
 }
 function status(){
   const newest=at===frames.length-1,c=run.choosing;
@@ -194,6 +206,10 @@ function tick(){
 }
 $("play").onclick=()=>{if(!run)return;if(playing)return stop();playing=true;if(at>=frames.length-1&&!run.running)go(0);status()};
 $("seek").oninput=e=>{if(run){playing=false;go(+e.target.value)}};
+$("gem").onclick=()=>{
+  const off=$("gold").style.display!=="none";
+  $("gold").style.display=off?"none":"";$("gem").textContent=off?"Show treasures":"Hide treasures";$("gem").setAttribute("aria-pressed",!off);
+};
 $("full").onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();p?.catch(()=>{$("tag").textContent="Full screen isn't allowed here"})};
 addEventListener("keydown",e=>{if(/SELECT|INPUT|BUTTON/.test(e.target.tagName))return;if(e.key===" "){e.preventDefault();$("play").click()}if(!run)return;if(e.key==="ArrowRight"){playing=false;go(at+1)}if(e.key==="ArrowLeft"){playing=false;go(at-1)}});
 async function poll(){
@@ -208,7 +224,8 @@ async function poll(){
     if(first){
       const rows=frames[0].land,row=rows.join(""),[x,y]=(wide=rows[0].length,high=rows.length,corner(row.indexOf("V")));
       village=column(x/100)+(y/100+1);
-      $("map").setAttribute("viewBox",`-26 -26 ${wide*100+52} ${high*100+56}`);
+      zoom=Math.max(1,wide/7);size=Math.max(1,wide*.088);
+      $("map").setAttribute("viewBox",`${-26*zoom} ${-26*zoom} ${wide*100+52*zoom} ${high*100+52*zoom}`);
       $("map").innerHTML=ground(row);$("about").textContent=`${run.title}, seed ${run.seed}`;
       // A finished run waits for Play. A live one opens at the present.
       playing=run.running;go(playing?frames.length-1:0);

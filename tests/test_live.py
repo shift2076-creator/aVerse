@@ -7,9 +7,9 @@ import unittest
 from http.client import HTTPConnection
 from pathlib import Path
 
-from averse.live import Show, make_server, reopen, replay
+from averse.live import Show, make_server, reopen, replay, snapshot
 from averse.scripted import FINAL_NOTES, choose
-from averse.world import World
+from averse.world import Stand, World
 
 
 def script(way):
@@ -53,6 +53,17 @@ class Frames(unittest.TestCase):
         self.assertEqual((frame["raven"], frame["library"]), ("A7", 0))
         self.assertIn("C1", frame["clues"])
         self.assertEqual(frame["finals"], [])
+
+    def test_buried_treasures_show_until_they_are_opened(self):
+        frames = played().frames
+        self.assertEqual(frames[0]["treasures"],
+                         [["far-glass", "D2", False], ["seed vault", "F3", True]])
+        self.assertEqual(frames[-1]["treasures"], [["far-glass", "D2", False]])
+
+    def test_a_fight_at_any_stand_is_told(self):
+        world = World(seed=1)
+        world.stands.append(Stand(heart=(0, 0), home={(0, 0): 1}, fight=1))
+        self.assertEqual(snapshot(world)["vines"], "fighting")
 
     def test_final_notes_are_quoted_and_lie_on_the_map(self):
         frames = [f for f in played().frames

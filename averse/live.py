@@ -51,11 +51,12 @@ def carried(c):
 
 def snapshot(world):
     """What the screen shows beside the log. The agents never see this."""
-    mood = "trembling" if world.trembling() else "calm"
+    stands = range(len(world.stands))
+    mood = "trembling" if any(map(world.trembling, stands)) else "calm"
     lying = [(label(pos), n) for pos, t in world.tiles.items() for n in t.notes]
     return {
         "land": land(world),
-        "vines": "fighting" if world.cornered() else mood,
+        "vines": "fighting" if any(map(world.cornered, stands)) else mood,
         "colonists": [
             {
                 "name": c.name, "role": ROLES[world.role(c)], "age": c.age,
@@ -66,6 +67,10 @@ def snapshot(world):
         ],
         "clues": sorted({at for at, note in lying if not note["final"]}),
         "finals": [[note["by"], at] for at, note in lying if note["final"]],
+        "treasures": [
+            [tile.treasure, label(pos), tile.deep]
+            for pos, tile in world.tiles.items() if tile.treasure
+        ],
         "library": len(world.library),
         "raven": label(world.raven_at.pos),
     }

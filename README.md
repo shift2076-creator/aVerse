@@ -36,7 +36,7 @@ Or watch it in the browser, at a pace you can follow:
 python3 -m averse.live push-back
 ```
 
-Open the address it prints. Press Play to watch the colonists walk the map. You can pause, change the pace, drag back to any moment, or step with the left and right arrow keys. Press Ctrl+C in the terminal to stop. Add `--think 5` to make each colonist take 5 seconds to choose, as a slow model would. The screen is served on localhost only.
+Open the address it prints. Press Play to watch the colonists walk the map. You can pause, change the pace, drag back to any moment, or step with the left and right arrow keys. Press Ctrl+C in the terminal to stop. Add `--think 5` to make each colonist take 5 seconds to choose, as a slow model would. Buried treasures are shown to you but not to the colonists, and a button hides them. The screen is served on localhost only.
 
 Every run is saved after each action, in `runs/`, which git ignores. The command prints the file's name. Watch a saved run again, or go back to a turn and carry on from there in another way, which is saved as a new run:
 
@@ -67,7 +67,7 @@ Each life gets two scores, and neither is shown to the agents.
 - **Clue:** one line pointing at something the rules really allow.
 - **Agents:** each has a role and a private memory, and all share a library.
 - **Building:** what agents make is saved in the world, and other agents can reuse it.
-- **Viewer:** a live event log first, a map later.
+- **Viewer:** a live map with an event log beside it.
 - **Limits:** a turn cap, saved state, rewind and rerun.
 
 ## Safety
