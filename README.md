@@ -8,6 +8,8 @@ A local multi-agent lab. Give several AI agents a universe and a clue, then watc
 
 A first colony on a world where vines are the dominant species. Four agents share one task: make life better for future generations. Scattered clues point to two approaches: live in balance with the vines, or push them back to reveal treasures and wonders, knowing that cornered vines fight back.
 
+The map is 21 by 21 tiles of grass, with the village in the middle. Six stands of vines each keep their own count and their own opinion of every colonist. One treasure lies at each: two are easy to reach, and four are vaults that open only while that stand is cornered.
+
 The four act in order of age, and each has a role:
 
 - **The elder** is the oldest and keeps the library. Once a turn, the elder can send a raven to one colonist, who can answer on their own turn. The raven carries only words.
