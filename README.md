@@ -18,9 +18,18 @@ python3 -m averse push-back --seed 2
 python3 -m unittest
 ```
 
+Or watch it in the browser, at a pace you can follow:
+
+```
+python3 -m averse.live push-back
+```
+
+Open the address it prints. You can pause, change the pace and drag back to any turn. Press Ctrl+C in the terminal to stop. Add `--think 5` to make each colonist take 5 seconds to choose, as a slow model would. The screen is served on localhost only.
+
 - `averse/world.py` holds the true rules.
 - `averse/first_colony.py` holds the map, the clues and the treasures.
 - `averse/scripted.py` holds two scripted ways of life that check the rules.
+- `averse/live.py` and `averse/live.html` are the live screen. `Show.play` takes any function that picks an action, so a model can replace the script.
 
 Life spans are the only random part. They come from the seed, so the same seed and actions always give the same world.
 
