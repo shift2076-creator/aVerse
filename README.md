@@ -2,9 +2,42 @@
 
 A local multi-agent lab. Give several AI agents a universe and a clue, then watch them discover and build.
 
-**Status:** the rules of the first world work and are tested. No AI model plays yet, and the model setup is still open.
+**Status:** the color world is the current one. Its rules work and are tested. The older vine world is still here. No AI model plays yet, and the model setup is still open.
 
-## First world
+## The color world
+
+Everything is empty, except home. Four colonists set out from the village in the middle of a 9 by 9 by 9 grid and reveal a color with each step. Colors left alone fade, so the colonists join them into schemes that hold the empty back. The schemes make zen, which is health, mana and currency in one.
+
+1. **Place is color.** Direction from home sets the hue, distance sets how vivid it is, and height sets how light it is. Straight above and below home it is grey, which fits no scheme.
+2. **Moving reveals.** Each turn a colonist moves one square, in any of six directions, and uncovers its color.
+3. **The empty takes back.** A color left alone fades after 16 turns.
+4. **Zen is everything.** Each colonist starts with 20. Living costs 1 a turn, a step into the empty costs 1 more, and trying a scheme costs 2, even if it fails.
+5. **Schemes make zen.** The hues must fit to within 15 degrees. Each turn, everyone earns the zen of the best scheme standing, and the others are backup.
+6. **Schemes push back the empty.** Monochrome keeps only its own colors. The others also keep everything between them.
+7. **Home is safe.** The empty can't enter the village. A colonist with no zen left fades away.
+
+| Scheme | Colors | Zen a turn | Holds for |
+|---|---|---|---|
+| Monochrome | 3 of one hue | 1 | 15 turns |
+| Adjacent | 3 hues, 30 degrees apart | 2 | 30 turns |
+| Triadic | 3 hues, 120 degrees apart | 3 | 60 turns |
+| Tetradic | 4 hues, 90 degrees apart | 4 | for good |
+
+The oldest colonist is the elder, whose raven can carry words to one colonist a turn. Colonists on the same square can also talk. Words are free.
+
+Watch a scripted colony in the browser. This needs Python 3.10 or newer and nothing else:
+
+```
+python3 -m averse.color
+```
+
+Open the address it prints and press Play. Drag to rotate and scroll to zoom. Blocks are translucent, and grow smaller and fainter as they fade. Add `--think 5` to rehearse a slow model. Every run is saved in `runs/`, and `python3 -m averse.color --load runs/FILE.json` plays it again.
+
+- `averse/color/world.py` holds the true rules.
+- `averse/color/scripted.py` holds the scripted colony that checks them.
+- `averse/color/__main__.py` and `averse/color/live.html` are the live screen, on top of `averse/live.py`.
+
+## The vine world
 
 A first colony on a world where vines are the dominant species. Four agents share one task: make life better for future generations. Scattered clues point to two approaches: live in balance with the vines, or push them back to reveal treasures and wonders, knowing that cornered vines fight back.
 
@@ -22,7 +55,7 @@ Notes, including the final note a colonist can leave, stay where they were left 
 
 Colonists on the same tile can pass each other words, food or resources at the start and end of a turn, for free.
 
-## Try it
+## Try the vine world
 
 This needs Python 3.10 or newer and nothing else. Watch a scripted colony live for 180 turns, then run the tests:
 
@@ -81,5 +114,5 @@ Each life gets two scores, and neither is shown to the agents.
 ## First steps
 
 1. Check that the chosen model loads on the lab machine.
-2. Let four agents play the first world in place of the scripts.
+2. Let four agents play the color world in place of the script.
 3. Compare their lives with those of a control group in an untouched world.
