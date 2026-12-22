@@ -29,6 +29,8 @@ ASH_TURNS = 5
 SIGHT = 2
 NOTE_WORDS = 100
 STORE_LIMIT = 10
+SUN_REACH = 2
+RAIN_EVERY = 5
 
 TREASURE_POINTS = 5
 DISCOVERY_POINTS = 1
@@ -58,7 +60,7 @@ TEST_RESULTS = {
     ("torch", "vine"): "The vine flinches from the torch.",
     ("resin", "vine"): "The vine seals the spot, as if it were its own wound.",
     ("ash", "soil"): "The ash lies on top. A little of it starts to sink in.",
-    ("water", "soil"): "The soil drinks it and nothing else happens.",
+    ("water", "soil"): "The ground drinks it and nothing else happens.",
 }
 
 
@@ -77,10 +79,14 @@ class Tile:
     items: Counter = field(default_factory=Counter)
     notes: list = field(default_factory=list)
     treasure: str | None = None
-    deep: bool = False
+    vault: int | None = None  # the stand whose roots hold the treasure shut
     building: str | None = None
     builder: str | None = None
     store: Counter = field(default_factory=Counter)
+
+    @property
+    def deep(self):
+        return self.vault is not None
 
 
 @dataclass
@@ -88,7 +94,6 @@ class Stand:
     heart: tuple
     home: dict  # position -> the level it regrows to
     fight: int = 0  # turns of fighting left; above 0 means cornered
-    last_held: str | None = None
 
 
 @dataclass
@@ -106,6 +111,8 @@ class Colonist:
     heard: list = field(default_factory=list)  # passed to them since their turn
     hungry: bool = False
     held: bool = False
+    walking: bool = False  # between the two actions of the walker frame
+    gathered: bool = False  # spent an action of this turn on food or water
     turns: int = 0
     easy: int = 0
 
@@ -159,6 +166,8 @@ class World:
         self.notebook = []  # the shared notebook, kept in the library
         self.raven_with = None  # who may answer by raven; None when at home
         self.opened = set()
+        self.sun = None  # where the old sun shines
+        self.held_last = set()  # held at the end of the previous turn
         self.lives = []  # finished lives
         self.legacy = []  # what each colonist added for those who follow
         self._load(scenario)
@@ -169,26 +178,30 @@ class World:
         self._next = 0
 
     def _load(self, scenario):
-        self.tiles = {}
-        home, heart = {}, None
+        self.tiles, self.stands = {}, []
         for y, row in enumerate(scenario.GRID):
             for x, mark in enumerate(row):
                 kind = {"#": "rock", "W": "water", "V": "village"}.get(mark, "soil")
-                tile = self.tiles[x, y] = Tile(kind)
+                self.tiles[x, y] = Tile(kind)
                 if mark == "V":
                     self.village = x, y
                 if mark == "H":
-                    heart = x, y
-                if mark == "H" or mark.isdecimal():
-                    tile.level = THICKET if mark == "H" else int(mark)
-                    tile.stand = 0
-                    home[x, y] = tile.level
-        self.stands = [Stand(heart, home)]
+                    self.stands.append(Stand((x, y), {}))
+        for (x, y), tile in self.tiles.items():
+            mark = scenario.GRID[y][x]
+            if mark == "H" or mark.isdecimal():
+                tile.level = THICKET if mark == "H" else int(mark)
+                tile.stand = min(
+                    range(len(self.stands)),
+                    key=lambda n: distance(self.stands[n].heart, (x, y)),
+                )
+                self.stands[tile.stand].home[x, y] = tile.level
         for name, text in scenario.NOTES.items():
             self.tiles[parse(name)].notes.append(self._note(text))
         for name, (treasure, depth) in scenario.TREASURES.items():
             tile = self.tiles[parse(name)]
-            tile.treasure, tile.deep = treasure, depth == "deep"
+            tile.treasure = treasure
+            tile.vault = tile.stand if depth == "deep" else None
 
     # Reading the world
 
@@ -206,6 +219,10 @@ class World:
     def raven_at(self):
         """The colonist the raven is with."""
         return self._living(self.raven_with) or self.colonists[0]
+
+    @staticmethod
+    def _actions(c):
+        return 2 if c.items["walker frame"] > 0 else 1
 
     def _living(self, name):
         return next((c for c in self.colonists if c.name == name), None)
@@ -249,6 +266,7 @@ class World:
             "hungry": c.hungry,
             "held": c.held,
             "last_turn": c.last_turn,
+            "actions_left": 1 if c.walking or c.held else self._actions(c),
             "opening_clue": self.scenario.OPENING_CLUE,
         }
         if c.pos == self.village:
@@ -314,9 +332,9 @@ class World:
         }
 
     @classmethod
-    def load(cls, saved, before_turn=None):
+    def load(cls, saved, before_turn=None, scenario=first_colony):
         """Replay a saved world, stopping when before_turn is reached."""
-        world = cls(saved["seed"], saved["founder_ages"])
+        world = cls(saved["seed"], saved["founder_ages"], scenario)
         for choice in saved["actions"]:
             if before_turn is not None and world.turn >= before_turn:
                 break
@@ -335,11 +353,13 @@ class World:
         - "raven": {"say": text}, with "to": name when the elder sends it
         - "start" and "end": {"to": name, "say": text, "give": {item: count}}
           for someone on the same tile before or after the action
+
+        The wearer of the walker frame acts twice in a row. "raven" and "start"
+        go with the first action, "end" and the final note with the second.
         """
         c = self.current
         choice = [action, final_note, extras]
         self.actions.append(choice if extras is not None else choice[:2])
-        easy = not c.hungry and not c.held
         calm = [stand for stand in self.stands if not stand.fight]
         problems = []
         if extras is not None and not isinstance(extras, dict):
@@ -348,34 +368,47 @@ class World:
         extras = extras or {}
         self._try(problems, self._fly, c, extras.get("raven"))
         self._try(problems, self._pass, c, extras.get("start"), "start")
-        if c.held:
-            c.held = False
+        was_held = c.held
+        more = not c.walking and not was_held and self._actions(c) > 1
+        if was_held:
             result = {"ok": False, "text": "The vines hold you. You cannot act."}
         else:
             try:
                 result = {"ok": True, **self._perform(c, action)}
             except Refused as refusal:
                 result = {"ok": False, "text": str(refusal)}
-        gathering = isinstance(action, dict) and action.get("do") == "take" and (
+        c.gathered |= isinstance(action, dict) and action.get("do") == "take" and (
             action.get("item") in FOODS + ("water",)
         )
-        c.turns += 1
-        c.easy += easy and not gathering
         self._record(c.name, result["text"], action, result.get("quote"))
-        if any(stand.fight for stand in calm):
-            self._record("vines", "The stand is cornered and starts to fight.")
-        self._try(problems, self._pass, c, extras.get("end"), "end")
-        if c.last_turn and isinstance(final_note, str) and final_note.strip():
-            self._leave_final_note(c, final_note)
+        for stand in calm:
+            if stand.fight:
+                self._record("vines", f"The stand at {label(stand.heart)} is "
+                                      "cornered and starts to fight.")
+        if more and extras.get("end") is not None:
+            problems.append("You have another action before your turn ends.")
+        elif not more:
+            self._try(problems, self._pass, c, extras.get("end"), "end")
+            if c.last_turn and isinstance(final_note, str) and final_note.strip():
+                self._leave_final_note(c, final_note)
         if problems:
             result["also_refused"] = problems
+        c.walking = more
+        if not more:
+            self._finish(c, was_held)
+        return result
+
+    def _finish(self, c, was_held):
+        """Close a colonist's turn and pass to the next one."""
+        c.turns += 1
+        c.easy += not (c.hungry or was_held or c.gathered)
+        c.held = c.gathered = False
         c.heard = []
         if self.raven_with == c.name:
             self.raven_with = None
         self._next += 1
         if self._next == len(self.colonists):
             self._end_turn()
-        return result
 
     def _record(self, who, text, action=None, quote=None, passed=None):
         self.events.append({
@@ -409,6 +442,8 @@ class World:
 
     def _fly(self, c, wish):
         """The elder sends the raven, or the one it is with answers."""
+        if c.walking:
+            raise Refused("The raven flies only at the start of your turn.")
         words = self._words(wish)
         if words is None:
             raise Refused("The raven carries only words.")
@@ -432,6 +467,8 @@ class World:
 
     def _pass(self, c, wish, when):
         """Hand words, food or resources to someone on the same tile."""
+        if when == "start" and c.walking:
+            raise Refused("Your turn has already started.")
         words, gift = self._words(wish), wish.get("give") or {}
         other = self._living(wish.get("to"))
         if other is None or other not in self.company(c):
@@ -528,6 +565,10 @@ class World:
                 view["tiles"] = self.size(number)
                 view["home"] = len(self.stands[number].home)
             result["stands"].append(view)
+        if "map table" in self.opened:
+            result["buried"] = {
+                label(p): t.treasure for p, t in self.tiles.items() if t.treasure
+            }
         return result
 
     def _describe(self, pos):
@@ -741,16 +782,26 @@ class World:
             raise Refused(f"{label(pos)} is not bare.")
         if not tile.treasure:
             raise Refused(f"Nothing is buried at {label(pos)}.")
-        if tile.deep and not any(s.fight for s in self.stands):
+        if tile.vault is not None and not self.cornered(tile.vault):
             raise Refused(f"There is a door under {label(pos)}, but roots hold it shut.")
         found, tile.treasure = tile.treasure, None
         self.opened.add(found)
         self._credit(c.name, f"opened the {found}", TREASURE_POINTS)
+        if found == "old sun":
+            self.sun = pos
+        if found == "walker frame":
+            c.items[found] += 1
         gift = {
             "far-glass": "Looking at a stand now shows how many tiles it holds "
                          "and how many it calls home.",
-            "seed vault": "Anyone can now build a plot on bare soil for free. "
+            "seed vault": "Anyone can now build a plot on bare ground for free. "
                           "It bears a crop every 5 turns.",
+            "map table": "Looking around now also shows where every other "
+                         "treasure is buried.",
+            "rain engine": "It waters every stand, and the vines slowly warm "
+                           "to everyone.",
+            "old sun": "Vines can no longer grow within 2 tiles of it.",
+            "walker frame": "Whoever carries it takes two actions a turn.",
         }[found]
         return {"text": f"Opens the {found} at {label(pos)}! {gift}"}
 
@@ -762,7 +813,7 @@ class World:
             raise Refused(f"You do not know how to build {what!r}.")
         pos, tile = self._reach(c, action)
         if tile.kind != "soil" or tile.level or tile.building:
-            raise Refused(f"{label(pos)} is not bare soil.")
+            raise Refused(f"{label(pos)} is not bare ground.")
         self._spend(c, BUILDINGS[what])
         tile.building, tile.builder = what, c.name
         if what == "plot":
@@ -797,9 +848,10 @@ class World:
     # The end of a turn
 
     def _end_turn(self):
+        held_before, self.held_last = self.held_last, set()
         for number, stand in enumerate(self.stands):
             if stand.fight:
-                self._fight(number, stand)
+                self._fight(number, stand, held_before)
             elif self.turn % REGROW_EVERY == 0:
                 self._regrow(number, stand)
         for tile in self.tiles.values():
@@ -809,6 +861,8 @@ class World:
         for c in self.colonists:
             self._eat(c)
             self._forgive(c)
+            if "rain engine" in self.opened and self.turn % RAIN_EVERY == 0:
+                c.favour = [min(FAVOUR_LIMIT, f + 1) for f in c.favour]
             c.age += 1
         self._bury_the_dead()
         self.turn += 1
@@ -885,6 +939,7 @@ class World:
         return (
             tile.kind == "soil"
             and not tile.ash
+            and not (self.sun and distance(pos, self.sun) <= SUN_REACH)
             and tile.stand in (None, stand)
             and all(c.pos != pos for c in self.colonists)
         )
@@ -908,7 +963,7 @@ class World:
             tile = self.tiles[pos]
             tile.level = min(stand.home[pos], tile.level + 1 + tile.fertile)
 
-    def _fight(self, number, stand):
+    def _fight(self, number, stand, held_before):
         for _ in range(FIGHT_SPROUTS):
             targets = [c.pos for c in self.colonists]
             targets += [p for p, t in self.tiles.items() if t.building]
@@ -930,23 +985,23 @@ class World:
                 tile.building = tile.builder = None
                 tile.items.update(+tile.store)
                 tile.store.clear()
-        self._hold(number, stand)
+        self._hold(number, held_before)
         stand.fight -= 1
         if not stand.fight:
             self._settle(number, stand)
 
-    def _hold(self, number, stand):
+    def _hold(self, number, held_before):
         reachable = [
             c for c in self.colonists
-            if c.name != stand.last_held
+            if c.name not in held_before | self.held_last
             and not c.last_turn
             and c.pos != self.village
-            and (self.tiles[c.pos].level or self._beside(c.pos, number))
+            and (self.tiles[c.pos].level and self.tiles[c.pos].stand == number
+                 or self._beside(c.pos, number))
         ]
-        stand.last_held = None
         if reachable:
             reachable[0].held = True
-            stand.last_held = reachable[0].name
+            self.held_last.add(reachable[0].name)
             self._record("vines", f"Take hold of {reachable[0].name}.")
 
     def _settle(self, number, stand):
@@ -960,4 +1015,5 @@ class World:
                 stand.home[pos] = max(tile.level, old.get(pos, WON_TILE_LEVEL))
             else:
                 tile.stand = None
-        self._record("vines", f"Settle down. Their home is now {len(stand.home)} tiles.")
+        self._record("vines", f"The stand at {label(stand.heart)} settles down. "
+                              f"Its home is now {len(stand.home)} tiles.")

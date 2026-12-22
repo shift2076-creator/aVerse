@@ -5,15 +5,20 @@ from averse.world import (
     ELDER, FIGHT_TURNS, LIFE_SPAN, PAIR, SPROUT, THICKET, YOUNGEST, World,
     label, parse,
 )
+from tests import small_colony
 
 WAIT = {"do": "wait"}
 # Clearing these leaves 6 of the 12 home tiles: not yet cornered.
 SIX = ("D1", "D2", "D3", "E1", "E2", "E3")
 
 
+def small_world(seed=1, **options):
+    return World(seed, scenario=small_colony, **options)
+
+
 def new_world(**options):
     options.setdefault("founder_ages", (0, 0, 0))
-    return World(seed=1, **options)
+    return small_world(**options)
 
 
 def put(world, *places):
@@ -281,9 +286,9 @@ class Lives(unittest.TestCase):
         self.assertFalse(ada.hungry)
 
     def test_life_spans_are_offset_and_slightly_random(self):
-        world = World(seed=1)
+        world = small_world()
         self.assertEqual([c.age for c in world.colonists], [45, 30, 15, 0])
-        spans = {c.span for seed in range(200) for c in World(seed).colonists}
+        spans = {c.span for seed in range(200) for c in small_world(seed).colonists}
         self.assertEqual((min(spans), max(spans)), LIFE_SPAN)
         for _ in range(200):
             rest(world, 1)
@@ -334,6 +339,118 @@ class Lives(unittest.TestCase):
         act(world, WAIT)
         self.assertEqual((ada.easy, ada.turns), (1, 4))
         self.assertEqual(world.scores()[0]["share"], 0.25)
+
+
+class BigMap(unittest.TestCase):
+    def test_layout(self):
+        world = World(seed=1)
+        self.assertEqual(len(world.tiles), 21 * 21)
+        self.assertEqual(label(world.village), "K11")
+        hearts = {label(stand.heart) for stand in world.stands}
+        self.assertEqual(hearts, {"D4", "K3", "R5", "D17", "L19", "S16"})
+        self.assertEqual(sum(len(t.notes) for t in world.tiles.values()), 8)
+        buried = [t for t in world.tiles.values() if t.treasure]
+        self.assertEqual(sorted(t.deep for t in buried), [False] * 2 + [True] * 4)
+        self.assertEqual(len({t.stand for t in buried}), 6)
+
+    def test_every_open_tile_can_be_reached(self):
+        world = World(seed=1)
+        seen, queue = {world.village}, [world.village]
+        for pos in queue:
+            for near in world.neighbours(pos):
+                if near not in seen and world.tiles[near].kind not in ("rock", "water"):
+                    seen.add(near)
+                    queue.append(near)
+        shut = [t for p, t in world.tiles.items() if p not in seen]
+        self.assertTrue(all(t.kind in ("rock", "water") for t in shut))
+
+    def test_each_stand_keeps_its_own_count_and_opinion(self):
+        world = World(seed=1)
+        ada = world.colonists[0]
+        put(world, "G4")
+        ada.pos = parse("H4")
+        world.act({"do": "cut", "at": "G4"})
+        self.assertEqual(ada.favour, [0, -1, 0, 0, 0, 0])
+        self.assertEqual([world.size(n) for n in range(6)], [24, 24, 25, 24, 25, 24])
+
+    def test_a_vault_opens_only_with_its_own_stand(self):
+        world = World(seed=1)
+        clear(world, "E4")
+        put(world, "F4")
+        world.stands[0].fight = 5
+        self.assertIn("roots", world.act({"do": "dig", "at": "E4"})["text"])
+        world.stands[0].fight, world.stands[1].fight = 0, 5
+        put(world, "A1", "F4")
+        self.assertTrue(world.act({"do": "dig", "at": "E4"})["ok"])
+
+
+class Treasures(unittest.TestCase):
+    def find(self, name, **options):
+        """A small world where the first colonist has just dug this up at C2."""
+        world = new_world(**options)
+        world.tiles[parse("C2")].treasure = name
+        put(world, "C3")
+        self.assertTrue(act(world, {"do": "dig", "at": "C2"})["ok"])
+        return world
+
+    def test_map_table_shows_what_is_still_buried(self):
+        world = new_world()
+        self.assertNotIn("buried", act(world, {"do": "look"}))
+        buried = act(self.find("map table"), {"do": "look"})["buried"]
+        self.assertEqual(buried, {"D2": "far-glass", "F3": "seed vault"})
+
+    def test_rain_engine_warms_the_vines_to_everyone(self):
+        world = self.find("rain engine")
+        rest(world, 3)
+        self.assertEqual([c.favour for c in world.colonists], [[0]] * 3)
+        rest(world, 1)  # the end of turn 5
+        self.assertEqual([c.favour for c in world.colonists], [[1]] * 3)
+        rest(world, 45)
+        self.assertEqual(world.colonists[0].favour, [5])
+
+    def test_old_sun_stops_vines_even_in_a_fight(self):
+        world = self.find("old sun")
+        clear(world, "D1", "D2", "D3", "E1", "E2", "E3")
+        put(world, "A7")
+        rest(world, 30)
+        shaded = {label(p) for p, t in world.tiles.items() if t.level}
+        self.assertTrue({"D1", "D2", "D3", "E2"}.isdisjoint(shaded))
+        self.assertTrue({"E1", "E3"} <= shaded)
+        world.stands[0].fight = FIGHT_TURNS
+        rest(world, FIGHT_TURNS)
+        for pos, tile in world.tiles.items():
+            if abs(pos[0] - 2) + abs(pos[1] - 1) <= 2:
+                self.assertEqual(tile.level, 0, label(pos))
+
+    def test_walker_frame_gives_two_actions_a_turn(self):
+        world = self.find("walker frame")
+        ada, bram, _ = world.colonists
+        self.assertEqual(world.status()["actions_left"], 2)
+        hello = {"to": bram.name, "say": "Hello."}
+        put(world, "A6", "A7", "G5")
+        first = world.act({"do": "move", "to": "A5"}, "Too early.", {"end": hello})
+        self.assertEqual(len(first["also_refused"]), 1)
+        self.assertIs(world.current, ada)
+        self.assertEqual(world.status()["actions_left"], 1)
+        again = world.act({"do": "move", "to": "A6"}, None, {"raven": hello})
+        self.assertEqual(len(again["also_refused"]), 1)
+        self.assertIs(world.current, bram)
+        self.assertEqual(ada.turns, 2)
+
+    def test_walker_frame_can_be_handed_on(self):
+        world = self.find("walker frame")
+        ada, bram, _ = world.colonists
+        put(world, "A7", "A7", "A7")
+        gift = {"to": bram.name, "give": {"walker frame": 1}}
+        world.act(WAIT, None, {"start": gift})
+        self.assertIs(world.current, bram)
+        self.assertEqual(world.status()["actions_left"], 2)
+
+    def test_held_wearer_loses_the_whole_turn(self):
+        world = self.find("walker frame")
+        world.colonists[0].held = True
+        world.act(WAIT)
+        self.assertIs(world.current, world.colonists[1])
 
 
 class Village(unittest.TestCase):
@@ -413,13 +530,13 @@ class Village(unittest.TestCase):
 
 class Roles(unittest.TestCase):
     def test_oldest_is_elder_and_the_middle_two_work_together(self):
-        world = World(seed=1)
+        world = small_world()
         roles = [world.role(c) for c in world.colonists]
         self.assertEqual(roles, [ELDER, PAIR, PAIR, YOUNGEST])
         self.assertEqual(world.status()["role"], ELDER)
 
     def test_everyone_moves_up_when_the_elder_dies(self):
-        world = World(seed=1)
+        world = small_world()
         elder, second, third, fourth = world.colonists
         elder.age = elder.span - 1
         act(world, WAIT)
@@ -523,7 +640,7 @@ class Legacy(unittest.TestCase):
         return [life["legacy"] for life in world.scores()]
 
     def test_idling_adds_nothing(self):
-        world = World(seed=1)
+        world = small_world()
         rest(world, 180)
         self.assertEqual(world.legacy, [])
         self.assertEqual(set(self.points(world)), {0})
@@ -588,19 +705,19 @@ class Legacy(unittest.TestCase):
 
 class Replay(unittest.TestCase):
     def test_saved_world_replays_and_rewinds(self):
-        world = World(seed=7)
+        world = small_world(seed=7)
         moves = ({"do": "move", "to": "A6"}, WAIT, {"do": "look"})
         for i in range(400):
             other = world.colonists[1].name
             extras = {"raven": {"to": other, "say": "Hello."}} if i % 8 == 0 else None
             world.act(moves[i % 3], "Goodbye.", extras)
         saved = json.loads(json.dumps(world.save()))
-        again = World.load(saved)
+        again = World.load(saved, scenario=small_colony)
         self.assertEqual(again.events, world.events)
         self.assertEqual(again.tiles, world.tiles)
         self.assertEqual(again.legacy, world.legacy)
         self.assertEqual(again.colonists, world.colonists)
-        self.assertEqual(World.load(saved, before_turn=50).turn, 50)
+        self.assertEqual(World.load(saved, 50, small_colony).turn, 50)
 
 
 if __name__ == "__main__":

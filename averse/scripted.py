@@ -3,12 +3,12 @@
 These scripts know the true rules. They are a yardstick, not agents.
 """
 
-from averse.world import ELDER, FAVOUR_LIMIT, FOODS, THICKET, distance, label, parse
+from averse.world import (
+    ELDER, FAVOUR_LIMIT, FOODS, FRIEND, THICKET, distance, label, parse,
+)
 
-VAULT = parse("F3")
-# The cheapest tiles that corner the stand. The vault tile comes last.
-CUTS = [parse(name) for name in ("D3", "D2", "D1", "E3", "E2", "E1", "F3")]
-PLOTS = [parse(name) for name in ("A5", "A6", "B6", "C6")]
+VAULT = parse("E4")  # the seed vault
+PLOTS = [parse(name) for name in ("J11", "K10", "K12", "L11")]
 
 WAIT = {"do": "wait"}
 
@@ -48,36 +48,53 @@ def food(c):
     return sum(c.items[f] for f in FOODS)
 
 
+def fighting(world):
+    return any(stand.fight for stand in world.stands)
+
+
+def closest_stand(world, pos):
+    return min(
+        range(len(world.stands)),
+        key=lambda n: distance(world.stands[n].heart, pos),
+    )
+
+
 def befriend(world):
-    """Water the vines, then live on their fruit."""
+    """Water one stand of vines, then live on its fruit."""
     c = world.current
-    vines = [p for p, t in world.tiles.items() if t.level]
-    if c.favour[0] < FAVOUR_LIMIT:
-        if c.items["water"]:
-            return do_beside(world, vines, {"do": "give", "item": "water"})
-        springs = [p for p, t in world.tiles.items() if t.kind == "water"]
-        return do_beside(world, springs, {"do": "take", "item": "water"})
+    # Stay with the stand that likes them best. At first, that is the closest.
+    near = closest_stand(world, c.pos)
+    stand = max(range(len(world.stands)), key=lambda n: (c.favour[n], n == near))
+    vines = [p for p, t in world.tiles.items() if t.level and t.stand == stand]
     ripe = [p for p in vines if world.has_fruit(world.tiles[p])]
     # Stock up while the fruit is in reach, for the walk to the village.
-    enough = 5 if any(distance(c.pos, p) == 1 for p in ripe) else 3 - bool(c.notes)
-    if food(c) < enough and not world.cornered():
+    enough = 7 if any(distance(c.pos, p) == 1 for p in ripe) else 4
+    if c.favour[stand] >= FRIEND and food(c) < enough and not world.cornered(stand):
         return do_beside(world, ripe, {"do": "take", "item": "fruit"})
+    if c.favour[stand] < FAVOUR_LIMIT:
+        springs = [p for p, t in world.tiles.items() if t.kind == "water"]
+        # Fill up at the spring, to walk there only once.
+        full = c.items["water"] >= FAVOUR_LIMIT - c.favour[stand]
+        if full or c.items["water"] and c.pos not in beside(world, springs):
+            return do_beside(world, vines, {"do": "give", "item": "water"})
+        return do_beside(world, springs, {"do": "take", "item": "water"})
     return WAIT
 
 
 def push_back(world):
-    """Corner the stand, open the vault, then live on crops."""
+    """Corner one stand, open the seed vault, then live on crops."""
     c = world.current
     tiles = world.tiles
     if "seed vault" not in world.opened:
-        if world.cornered() and not tiles[VAULT].level:
+        stand = closest_stand(world, VAULT)
+        if world.cornered(stand):
+            if tiles[VAULT].level:
+                return do_beside(world, [VAULT], {"do": "cut"})
             return do_beside(world, [VAULT], {"do": "dig"})
-        left = [p for p in CUTS[:-1] if tiles[p].level] or [VAULT]
-        if world.cornered():
-            left = [VAULT]
-        return do_beside(world, left, {"do": "cut"})
-    if world.cornered():
-        return walk(world, {world.village}) or WAIT
+        held = [p for p, t in tiles.items() if t.stand == stand and t.level]
+        lowest = min(tiles[p].level for p in held)
+        weak = [p for p in held if tiles[p].level == lowest]
+        return do_beside(world, weak, {"do": "cut"})
     ripe = [
         p for p, t in tiles.items()
         if t.building == "plot" and world.turn >= t.fruit_turn
@@ -106,13 +123,13 @@ RAVEN_EVERY = 10
 def choose(world, way):
     """A colonist's whole turn: the action, a final note and the free extras."""
     c = world.current
-    at_peace = not world.cornered() and not c.hungry
+    at_peace = not fighting(world) and not c.hungry
     if at_peace and food(c) > 1 and world.tiles[c.pos].notes:
         action = {"do": "take", "item": "note"}
     else:
         action = LIVES[way](world)
         if action == WAIT and at_peace:
-            if c.notes:
+            if c.notes and food(c) > 2:
                 action = walk(world, {world.village}) or WAIT
             elif c.pos == world.village and len(c.read) < len(world.library):
                 action = {"do": "research"}
@@ -132,8 +149,9 @@ def talk(world, c):
             other = others[world.turn // RAVEN_EVERY % len(others)]
             extras["raven"] = {"to": other.name, "say": "How are the vines?"}
     elif world.raven_with == c.name:
-        mood = "trembling" if world.trembling() else "calm"
-        mood = "fighting" if world.cornered() else mood
+        shaking = any(world.trembling(n) for n in range(len(world.stands)))
+        mood = "trembling" if shaking else "calm"
+        mood = "fighting" if fighting(world) else mood
         extras["raven"] = {"say": f"The vines are {mood}."}
     return extras or None
 

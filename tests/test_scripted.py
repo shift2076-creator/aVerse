@@ -2,27 +2,33 @@ import unittest
 
 from averse.scripted import play
 from averse.world import THICKET, World, parse
+from tests import small_colony
 
 
 class WaysOfLife(unittest.TestCase):
     def test_befriending_feeds_everyone_without_a_fight(self):
         for seed in range(20):
             with self.subTest(seed=seed):
-                world = play(World(seed), "befriend", 180)
+                world = World(seed)
+                homes = [len(stand.home) for stand in world.stands]
+                play(world, "befriend", 180)
                 texts = [e["text"] for e in world.events]
                 self.assertFalse(any("hungry" in t or "cornered" in t for t in texts))
-                self.assertEqual(world.size(), 12)
+                self.assertEqual([len(s.home) for s in world.stands], homes)
 
     def test_pushing_back_opens_the_vault_and_costs_land(self):
         for seed in range(20):
             with self.subTest(seed=seed):
                 world = play(World(seed), "push-back", 180)
                 self.assertIn("seed vault", world.opened)
-                self.assertGreater(len(world.stands[0].home), 12)
+                before, after = World(seed).stands, world.stands
+                for number, stand in enumerate(after):
+                    lost = set(stand.home) - set(before[number].home)
+                    self.assertEqual(bool(lost), number == 1)  # only at D4
                 self.assertFalse(any(c.hungry for c in world.colonists))
 
     def test_hungry_and_hated_colonist_gets_back_to_food(self):
-        world = World(seed=1, founder_ages=(0, 0, 0))
+        world = World(1, (0, 0, 0), small_colony)
         ada = world.colonists[0]
         ada.pos = parse("B4")
         ada.items.clear()
