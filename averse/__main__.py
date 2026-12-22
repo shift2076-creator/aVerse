@@ -1,0 +1,41 @@
+"""Watch a scripted colony: python3 -m averse befriend --turns 180 --seed 1"""
+
+import argparse
+
+from averse.scripted import LIVES, play
+from averse.world import World
+
+
+def draw(world):
+    marks = {"rock": "#", "water": "W", "start": "S", "soil": "."}
+    rows = {}
+    for (x, y), tile in sorted(world.tiles.items(), key=lambda t: t[0][::-1]):
+        mark = str(tile.level) if tile.level else marks[tile.kind]
+        if tile.building:
+            mark = tile.building[0]
+        if any(stand.heart == (x, y) for stand in world.stands):
+            mark = "H"
+        rows.setdefault(y, []).append(mark)
+    return "\n".join(" ".join(row) for row in rows.values())
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="python3 -m averse", description=__doc__)
+    parser.add_argument("way", choices=LIVES)
+    parser.add_argument("--turns", type=int, default=180)
+    parser.add_argument("--seed", type=int, default=1)
+    args = parser.parse_args()
+    world = play(World(args.seed), args.way, args.turns)
+    for event in world.events:
+        print(f"{event['turn']:>4}  {event['who']:<7} {event['text']}")
+    print(f"\nThe land after {args.turns} turns "
+          "(1-3 vines, H heart, p plot, W spring, # rock, S start)\n")
+    print(draw(world))
+    print("\nEasy turns in each life")
+    for life in world.scores():
+        print(f"{life['name']:<7} arrived turn {life['arrived']:>3}, "
+              f"{life['easy']:>2} of {life['turns']:>2} easy ({life['share']:.0%})")
+
+
+if __name__ == "__main__":
+    main()
