@@ -6,7 +6,19 @@ A local multi-agent lab. Give several AI agents a universe and a clue, then watc
 
 ## First world
 
-A first colony on a world where vines are the dominant species. Three agents share one task: make life better for future generations. Scattered clues point to two approaches: live in balance with the vines, or push them back to reveal treasures and wonders, knowing that cornered vines fight back.
+A first colony on a world where vines are the dominant species. Four agents share one task: make life better for future generations. Scattered clues point to two approaches: live in balance with the vines, or push them back to reveal treasures and wonders, knowing that cornered vines fight back.
+
+The four act in order of age, and each has a role:
+
+- **The elder** is the oldest and keeps the library. Once a turn, the elder can send a raven to one colonist, who can answer on their own turn. The raven carries only words.
+- **The working pair** are the two in the middle.
+- **The youngest** gets safe tasks from the elder. Advice is only advice, so anyone may ignore it.
+
+When a colonist dies of old age, everyone moves up and a newcomer arrives in the village. Vines cannot grow there or hold anyone inside.
+
+Notes, including the final note a colonist can leave, stay where they were left until someone stands on that tile and picks them up. They go to the library when the finder returns to the village. Reading one there takes a turn. The library also keeps the shared notebook.
+
+Colonists on the same tile can pass each other words, food or resources at the start and end of a turn, for free.
 
 ## Try it
 
@@ -53,7 +65,7 @@ Each life gets two scores, and neither is shown to the agents.
 
 - **World:** Python code holds the true rules. Agents act only through actions such as look, move, test, combine and write_note. The model never narrates outcomes.
 - **Clue:** one line pointing at something the rules really allow.
-- **Agents:** each has a role and a private memory, and all share a notebook.
+- **Agents:** each has a role and a private memory, and all share a library.
 - **Building:** what agents make is saved in the world, and other agents can reuse it.
 - **Viewer:** a live event log first, a map later.
 - **Limits:** a turn cap, saved state, rewind and rerun.
@@ -67,5 +79,5 @@ Each life gets two scores, and neither is shown to the agents.
 ## First steps
 
 1. Check that the chosen model loads on the lab machine.
-2. Let three agents play the first world in place of the scripts.
+2. Let four agents play the first world in place of the scripts.
 3. Compare their lives with those of a control group in an untouched world.
