@@ -75,7 +75,7 @@ let names=[],men={},shown="",village="",wide=0,high=0;
 
 const hash=(a,b)=>{const v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.floor(v)};
 // Each token carries the Old English rune for the first letter of the name.
-const RUNES={"Æ":"M-5-14V14M-5-14L7-6M-5-4L7 4",B:"M-6-14V14M-6-14L6-7L-6 0L6 7L-6 14",C:"M-5-14V14M-5-4L6 3V14",D:"M-9-13V13M9-13V13M-9-13L9 13M9-13L-9 13",E:"M-8 14V-14L0-5L8-14V14",F:"M-5-14V14M-5-4L7-13M-5 5L7-4",G:"M-9-13L9 13M9-13L-9 13",H:"M-8-14V14M8-14V14M-8-6L8 0M-8 1L8 7",I:"M0-14V14",L:"M-5 14V-14L7-5",M:"M-8 14V-14L8 1M8 14V-14L-8 1"};
+const RUNES={"Æ":"M-5-14V14M-5-14L7-6M-5-4L7 4",B:"M-6-14V14M-6-14L6-7L-6 0L6 7L-6 14",C:"M-5-14V14M-5-4L6 3V14",D:"M-9-13V13M9-13V13M-9-13L9 13M9-13L-9 13",E:"M-8 14V-14L0-5L8-14V14",F:"M-5-14V14M-5-4L7-13M-5 5L7-4",G:"M-9-13L9 13M9-13L-9 13",H:"M-8-14V14M8-14V14M-8-6L8 0M-8 1L8 7",I:"M0-14V14",L:"M-5 14V-14L7-5",M:"M-8 14V-14L8 1M8 14V-14L-8 1",O:"M-9 14L7-5L0-14L-7-5L9 14",R:"M-6 14V-14L6-8L-6 0L7 14",S:"M6-14L-5-3L5 3L-6 14",T:"M0 14V-14M-9-5L0-14L9-5",W:"M-5 14V-14L6-7L-5 1"};
 const rune=n=>RUNES[n[0]]||RUNES.I;
 const color=n=>COLORS[(names.indexOf(n)+COLORS.length)%COLORS.length];
 const column=i=>String.fromCharCode(65+i);
@@ -109,7 +109,7 @@ function ground(row){
   const each=(mark,put)=>[...row].map((c,i)=>c===mark?put(...corner(i)):"").join("");
   s+=each("#",rock);
   s+=each("W",(x,y)=>`<g transform="translate(${x} ${y})"><ellipse cx="50" cy="53" rx="45" ry="39" fill="#8a6337"/><ellipse cx="50" cy="52" rx="39" ry="33" fill="#2f86b5"/><path d="M20 48Q35 38 50 48T80 48M30 64Q42 56 54 64T74 63" fill="none" stroke="#b5e3f3" stroke-width="4" stroke-linecap="round"/></g>`);
-  s+=each("S",(x,y)=>`<g transform="translate(${x} ${y})"><rect x="1" y="5" width="98" height="92" rx="10" fill="#d9b27c"/><g fill="#7a4d26" stroke="#1c140a" stroke-width="1.6"><path d="M2 96v-15l4-6l4 6v15z"/><path d="M11 97v-15l4-6l4 6v15z"/><path d="M20 97v-15l4-6l4 6v15z"/><path d="M72 97v-15l4-6l4 6v15z"/><path d="M81 97v-15l4-6l4 6v15z"/><path d="M90 96v-15l4-6l4 6v15z"/><path d="M1 24v-15l4-6l4 6v15z"/><path d="M10 22v-15l4-6l4 6v15z"/><path d="M19 21v-15l4-6l4 6v15z"/><path d="M28 20v-15l4-6l4 6v15z"/><path d="M64 20v-15l4-6l4 6v15z"/><path d="M73 21v-15l4-6l4 6v15z"/><path d="M82 22v-15l4-6l4 6v15z"/><path d="M91 24v-15l4-6l4 6v15z"/><path d="M1 42v-15l4-6l4 6v15z"/><path d="M1 60v-15l4-6l4 6v15z"/><path d="M1 78v-15l4-6l4 6v15z"/><path d="M91 42v-15l4-6l4 6v15z"/><path d="M91 60v-15l4-6l4 6v15z"/><path d="M91 78v-15l4-6l4 6v15z"/></g><rect x="25" y="32" width="50" height="29" fill="#e9dcc0" stroke="#1c140a" stroke-width="2.5"/><path d="M17 34L50 7L83 34Z" fill="#8a4b25" stroke="#1c140a" stroke-width="2.5" stroke-linejoin="round"/><path d="M50 41Q43 36 35 39V54Q43 50 50 56Q57 50 65 54V39Q57 36 50 41ZV56" fill="#fff" stroke="#1c140a" stroke-width="2"/><g id="sign"><rect x="4" y="104" width="92" height="20" rx="5" fill="#14271d" stroke="#b9c9b6"/><text x="50" y="119" text-anchor="middle" fill="#fff" font-size="15">Village</text></g></g>`);
+  s+=each("V",(x,y)=>`<g transform="translate(${x} ${y})"><rect x="1" y="5" width="98" height="92" rx="10" fill="#d9b27c"/><g fill="#7a4d26" stroke="#1c140a" stroke-width="1.6"><path d="M2 96v-15l4-6l4 6v15z"/><path d="M11 97v-15l4-6l4 6v15z"/><path d="M20 97v-15l4-6l4 6v15z"/><path d="M72 97v-15l4-6l4 6v15z"/><path d="M81 97v-15l4-6l4 6v15z"/><path d="M90 96v-15l4-6l4 6v15z"/><path d="M1 24v-15l4-6l4 6v15z"/><path d="M10 22v-15l4-6l4 6v15z"/><path d="M19 21v-15l4-6l4 6v15z"/><path d="M28 20v-15l4-6l4 6v15z"/><path d="M64 20v-15l4-6l4 6v15z"/><path d="M73 21v-15l4-6l4 6v15z"/><path d="M82 22v-15l4-6l4 6v15z"/><path d="M91 24v-15l4-6l4 6v15z"/><path d="M1 42v-15l4-6l4 6v15z"/><path d="M1 60v-15l4-6l4 6v15z"/><path d="M1 78v-15l4-6l4 6v15z"/><path d="M91 42v-15l4-6l4 6v15z"/><path d="M91 60v-15l4-6l4 6v15z"/><path d="M91 78v-15l4-6l4 6v15z"/></g><rect x="25" y="32" width="50" height="29" fill="#e9dcc0" stroke="#1c140a" stroke-width="2.5"/><path d="M17 34L50 7L83 34Z" fill="#8a4b25" stroke="#1c140a" stroke-width="2.5" stroke-linejoin="round"/><path d="M50 41Q43 36 35 39V54Q43 50 50 56Q57 50 65 54V39Q57 36 50 41ZV56" fill="#fff" stroke="#1c140a" stroke-width="2"/><g id="sign"><rect x="4" y="104" width="92" height="20" rx="5" fill="#14271d" stroke="#b9c9b6"/><text x="50" y="119" text-anchor="middle" fill="#fff" font-size="15">Village</text></g></g>`);
   return `<g fill="#b9c9b6" font-size="17" font-weight="600">${s}</g><g id="land"></g><g id="notes"></g><g id="men"></g><g id="raven" class="man"><path d="M-17 5Q-12-9 2-9Q5-17 13-15L21-10L13-8Q14 4 2 8L-8 9L-22 15L-13 7Z" fill="#0d1210" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M-12 4Q-3-8 6-3Q3 6-12 4Z" fill="#46534c"/><circle cx="11" cy="-11" r="1.8" fill="#fff"/></g><g id="say"></g>`;
 }
 function land(row){
@@ -155,11 +155,15 @@ function draw(){
   $("people").innerHTML=people.map(p=>{
     const bag=Object.entries(p.items).map(([item,n])=>`${n} ${esc(item)}`).join(", ");
     const near=people.filter(q=>q!==p&&q.at===p.at).map(q=>esc(q.name));
-    return `<div class="p"><svg viewBox="-29 -27 58 54" width="32" height="30"><path d="M-26 9V-9L-12-24H12L26-9V9L12 24H-12L-26 9Z" fill="${color(p.name)}"/><path d="${rune(p.name)}" fill="none" stroke="#1c140a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>${esc(p.name)}</b>, age ${p.age}<p class="role">${esc(p.role)}</p><p>${p.held?"Held by the vines":p.hungry?"Hungry":bag?"Carrying "+bag:"Carrying nothing"}</p>${near.length?`<p>Sees ${near.join(" and ")}</p>`:""}</div></div>`}).join("");
+    return `<div class="p"><svg viewBox="-29 -27 58 54" width="32" height="30"><path d="M-26 9V-9L-12-24H12L26-9V9L12 24H-12L-26 9Z" fill="${color(p.name)}"/><path d="${rune(p.name)}" fill="none" stroke="#1c140a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>${esc(p.name)}</b>, age ${p.age}<p class="role">${esc(p.role)}</p><p>${p.held?"Held by the vines":p.hungry?"Hungry":bag?"Carrying "+bag:"Carrying nothing"}</p>${near.length?`<p>Sees ${near.join(", ").replace(/, ([^,]*)$/," and $1")}</p>`:""}</div></div>`}).join("");
   let html="",last=0;
   for(let i=Math.max(0,at-8);i<=at;i++){
     if(frames[i].turn!==last)html+=`<small>Turn ${last=frames[i].turn}</small>`;
-    for(const {who,text,quote} of frames[i].lines)html+=`<p class="${i===at?"now":""}">${who?`<b>${esc(who)}</b> `:""}${esc(text)}${quote?`<q>${esc(quote)}</q>`:""}</p>`;
+    const {lines,say}=frames[i];
+    for(const {who,text,...line} of lines){
+      const quote=line.quote||(say&&say[1].length>120?say[1]:"");
+      html+=`<p class="${i===at?"now":""}">${who?`<b>${esc(who)}</b> `:""}${esc(text)}${quote?`<q>${esc(quote)}</q>`:""}</p>`;
+    }
   }
   $("log").innerHTML=html;
   $("turn").textContent="Turn "+turn;$("seek").value=at;
@@ -167,7 +171,7 @@ function draw(){
 }
 function bubble(text,px,py){
   const rows=[""];for(const w of text.split(/\s+/))(rows.at(-1)+w).length>25&&rows.at(-1)?rows.push(w+" "):rows[rows.length-1]+=w+" ";
-  if(rows.length>6){rows.length=6;rows[5]=rows[5].trim()+"…"}
+  if(rows.length>6){rows.length=6;rows[5]=rows[5].trim()+"…"}  // the log has it all
   const W=Math.min(wide*100-8,Math.max(...rows.map(r=>r.length))*9.6+30),H=rows.length*25+20,bx=Math.max(4,Math.min(wide*100-4-W,px-36));
   // Near the top edge there is no room above the speaker, so it goes below.
   const up=py-58-H>-26,by=up?py-58-H:py+74,tip=up?by+H+15:by-15,base=up?by+H-3:by+3;
@@ -202,7 +206,7 @@ async function poll(){
     for(const f of news)for(const p of f.colonists)names.includes(p.name)||names.push(p.name);
     $("seek").max=frames.length-1;
     if(first){
-      const rows=frames[0].land,row=rows.join(""),[x,y]=(wide=rows[0].length,high=rows.length,corner(row.indexOf("S")));
+      const rows=frames[0].land,row=rows.join(""),[x,y]=(wide=rows[0].length,high=rows.length,corner(row.indexOf("V")));
       village=column(x/100)+(y/100+1);
       $("map").setAttribute("viewBox",`-26 -26 ${wide*100+52} ${high*100+56}`);
       $("map").innerHTML=ground(row);$("about").textContent=`${run.title}, seed ${run.seed}`;

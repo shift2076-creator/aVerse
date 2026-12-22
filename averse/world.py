@@ -154,6 +154,7 @@ class World:
         self._order = {}  # name -> order of arrival
         self.actions = []  # everything needed to replay this world
         self.events = []
+        self.on_event = None  # called after each event, so a viewer can look
         self.library = []  # notes brought to the village
         self.notebook = []  # the shared notebook, kept in the library
         self.raven_with = None  # who may answer by raven; None when at home
@@ -381,6 +382,8 @@ class World:
             "turn": self.turn, "who": who, "text": text, "action": action,
             "quote": quote, "passed": passed,
         })
+        if self.on_event:
+            self.on_event()
 
     # The free extras
 

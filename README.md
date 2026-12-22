@@ -36,7 +36,7 @@ Or watch it in the browser, at a pace you can follow:
 python3 -m averse.live push-back
 ```
 
-Open the address it prints. You can pause, change the pace and drag back to any turn. Press Ctrl+C in the terminal to stop. Add `--think 5` to make each colonist take 5 seconds to choose, as a slow model would. The screen is served on localhost only.
+Open the address it prints. Press Play to watch the colonists walk the map. You can pause, change the pace, drag back to any moment, or step with the left and right arrow keys. Press Ctrl+C in the terminal to stop. Add `--think 5` to make each colonist take 5 seconds to choose, as a slow model would. The screen is served on localhost only.
 
 Every run is saved after each action, in `runs/`, which git ignores. The command prints the file's name. Watch a saved run again, or go back to a turn and carry on from there in another way, which is saved as a new run:
 

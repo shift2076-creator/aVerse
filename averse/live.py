@@ -8,81 +8,101 @@ import time
 import traceback
 import uuid
 import zlib
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from averse.scripted import FINAL_NOTES, LIVES
-from averse.world import FOUNDER_AGES, World, label
+from averse.scripted import LIVES
+from averse.scripted import choose as follow
+from averse.world import ELDER, FOUNDER_AGES, PAIR, YOUNGEST, World, label
 
 HOST = "127.0.0.1"  # this machine only
 PAGE = Path(__file__).with_name("live.html")
+FONTS = {f"/fonts/barlow-{weight}.woff2" for weight in (400, 600, 700)}
 RUNS = Path("runs")
+ROLES = {
+    ELDER: "Elder and librarian", PAIR: "Working pair", YOUNGEST: "Youngest",
+}
+
+
+def land(world):
+    """The map as rows of marks: 1-3 vines, H heart, p plot, # W V and bare."""
+    marks = {"rock": "#", "water": "W", "village": "V", "soil": "."}
+    hearts = {stand.heart for stand in world.stands}
+    rows = {}
+    for (x, y), tile in sorted(world.tiles.items(), key=lambda t: t[0][::-1]):
+        mark = str(tile.level) if tile.level else marks[tile.kind]
+        if tile.building == "plot":
+            mark = "p"
+        if (x, y) in hearts:
+            mark = "H"
+        rows.setdefault(y, []).append(mark)
+    return ["".join(row) for row in rows.values()]
+
+
+def carried(c):
+    """What a colonist carries, with the notes they have picked up."""
+    finals = sum(note["final"] for note in c.notes)
+    return {**+c.items, **+Counter({
+        "final note": finals, "note": len(c.notes) - finals,
+    })}
 
 
 def snapshot(world):
     """What the screen shows beside the log. The agents never see this."""
-    legacy = {life["name"]: life["legacy"] for life in world.scores()}
-    home = len(world.stands[0].home)
-    mood = "calm"
-    if world.trembling():
-        mood = "trembling"
-    if world.cornered():
-        mood = "fighting"
+    mood = "trembling" if world.trembling() else "calm"
+    lying = [(label(pos), n) for pos, t in world.tiles.items() for n in t.notes]
     return {
+        "land": land(world),
+        "vines": "fighting" if world.cornered() else mood,
         "colonists": [
             {
-                "name": c.name, "age": c.age, "at": label(c.pos),
-                "items": dict(+c.items), "hungry": c.hungry, "held": c.held,
-                "legacy": legacy.get(c.name, 0),
+                "name": c.name, "role": ROLES[world.role(c)], "age": c.age,
+                "at": label(c.pos), "items": carried(c),
+                "hungry": c.hungry, "held": c.held,
             }
             for c in world.colonists
         ],
-        "vines": {
-            "mood": mood,
-            "tiles": world.size(),
-            "home": home,
-            # The largest sizes that World.trembling and World._harm act on.
-            "trembles_at": (home * 3 - 1) // 4,
-            "fights_at": (home - 1) // 2,
-        },
-        "legacy": sum(gain["points"] for gain in world.legacy),
+        "clues": sorted({at for at, note in lying if not note["final"]}),
+        "finals": [[note["by"], at] for at, note in lying if note["final"]],
+        "library": len(world.library),
+        "raven": label(world.raven_at.pos),
     }
 
 
-def tell(event, kind="event", quote=None):
+def tell(event):
     """One log line: who, what they do, and any words to quote in full."""
-    who, text = event["who"], event["text"]
+    who, text, quote = event["who"], event["text"], event["quote"]
     if who == "vines":
-        kind = "vines"
         who, text = ("", text) if text.startswith("The ") else ("The vines", text)
     if who:
         text = text[0].lower() + text[1:]
-    return {"who": who, "text": text, "kind": kind, "quote": quote}
+    if event["passed"]:
+        quote = None  # shown as a speech bubble
+    return {"who": who, "text": text, "quote": quote}
 
 
-def tell_action(event, result, was_held, quote):
+def tell_action(event, result, was_held):
     """The log line for a colonist's own action."""
     action = event["action"]
     verb = action.get("do") if isinstance(action, dict) else None
-    line = tell(event, "action", quote)
+    line = tell(event)
     if was_held:
-        line.update(kind="refused", text="is held by the vines and cannot act.")
+        line["text"] = "is held by the vines and cannot act."
     elif not result["ok"]:
         known = isinstance(verb, str) and verb.isidentifier() and len(verb) < 20
         tried = verb.replace("_", " ") if known else "act"
-        line.update(kind="refused", text=f"tries to {tried} but cannot:",
-                    quote=result["text"])
+        line.update(text=f"tries to {tried} but cannot:", quote=result["text"])
     elif verb == "wait":
-        line.update(kind="quiet", text="waits.")
+        line["text"] = "waits."
     elif verb == "look":
-        book = action.get("at") == "notebook"
-        line["text"] = "reads the notebook." if book else "looks around."
+        line["text"] = "looks around."
     return line
 
 
 class Show:
-    """Plays a world and keeps one frame per action for the screen."""
+    """Plays a world and keeps one frame per event for the screen."""
 
     def __init__(self, world, turns, title, save_to=None):
         self.world = world
@@ -95,12 +115,12 @@ class Show:
         self.error = None
         self.choosing = None  # (name, when they started to choose)
         self.frames = [{
-            "turn": world.turn, "ends_turn": False,
+            "turn": world.turn, "say": None,
             "lines": [tell(event) for event in world.events], **snapshot(world),
         }]
 
     def play(self, choose):
-        """Ask choose(world) for each (action, final_note) until the end.
+        """Ask choose(world) for the arguments of each World.act until the end.
 
         choose may take minutes, as a model will. The screen stays usable.
         It can return None to end the run early.
@@ -111,7 +131,7 @@ class Show:
                 choice = choose(self.world)
                 if choice is None:
                     break
-                self.frames.append(self._step(*choice))
+                self.frames += self._step(*choice)
                 if self.save_to:
                     self._save()
         except Exception as error:
@@ -129,32 +149,30 @@ class Show:
         draft.write_text(json.dumps(record), encoding="utf-8")
         os.replace(draft, self.save_to)
 
-    def _step(self, action, final_note):
+    def _step(self, *choice):
+        """Play one colonist's turn. Returns one frame per event in it."""
         world, c = self.world, self.world.current
-        turn, was_held = world.turn, c.held
-        events, notes, gains = (
-            len(world.events), len(world.notebook), len(world.legacy)
-        )
-        result = world.act(action, final_note)
-        news = world.events[events:]
+        turn, was_held, count = world.turn, c.held, len(world.events)
+        moments = []
+        world.on_event = lambda: moments.append(snapshot(world))
+        result = world.act(*choice)
+        world.on_event = None
+        moments[-1] = snapshot(world)  # with what the end of a turn changed
+        news = world.events[count:]
         self.check = zlib.crc32(json.dumps(news).encode(), self.check)
-        first, *others = news
-        written = {n["final"]: n["text"] for n in world.notebook[notes:]}
-        quote = written.get(False)
-        if result["ok"] and action["do"] == "write_note" and quote is None:
-            quote = world.tiles[c.pos].notes[-1]
-        lines = [tell_action(first, result, was_held, quote)]
-        for event in others:
-            # The final note is the first thing a colonist does after acting.
-            final = written.pop(True, None) if event["who"] == c.name else None
-            lines.append(tell(event, "event", final))
-        lines += [
-            {"who": gain["by"], "kind": "legacy", "quote": None,
-             "text": f"gains {gain['points']} legacy ({gain['what']})."}
-            for gain in world.legacy[gains:]
-        ]
-        return {"turn": turn, "ends_turn": world.turn > turn, "lines": lines,
-                **snapshot(world)}
+        frames, acted = [], False
+        for event, moment in zip(news, moments):
+            passed, say, line = event["passed"], None, tell(event)
+            if passed and event["quote"]:
+                say = [c.name, event["quote"]]
+            if passed and passed["how"] == "answer":
+                # The raven has not left yet while they are still speaking.
+                moment["raven"] = label(c.pos)
+            if event["who"] == c.name and not passed and not acted:
+                acted = True
+                line = tell_action(event, result, was_held)
+            frames.append({"turn": turn, "lines": [line], "say": say, **moment})
+        return frames
 
     def since(self, count):
         """Everything the page needs once it already has count frames."""
@@ -207,6 +225,9 @@ def make_server(show, port):
             url = urlsplit(self.path)
             if url.path == "/":
                 return self._send("text/html; charset=utf-8", PAGE.read_bytes())
+            if url.path in FONTS:
+                font = (PAGE.parent / url.path[1:]).read_bytes()
+                return self._send("font/woff2", font)
             if url.path == "/frames":
                 count = parse_qs(url.query).get("after", ["0"])[0]
                 if not (count.isascii() and count.isdecimal()):
@@ -259,7 +280,7 @@ def main():
 
     def choose(world):
         time.sleep(args.think)
-        return LIVES[args.way](world), FINAL_NOTES[args.way]
+        return follow(world, args.way)
 
     if args.load:
         try:
