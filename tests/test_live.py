@@ -10,6 +10,7 @@ from pathlib import Path
 from averse.live import Show, make_server, reopen, replay, snapshot
 from averse.scripted import FINAL_NOTES, choose
 from averse.world import Stand, World
+from tests import small_colony
 
 
 def script(way):
@@ -24,7 +25,7 @@ def played(way="push-back", turns=60):
 
 def frames_for(*choices, ages=(0,)):
     """The frames after the opening one, for a few colonists' turns."""
-    show = Show(World(seed=1, founder_ages=ages), 99, "test")
+    show = Show(World(1, ages, small_colony), 99, "test")
     turns = iter(choices)
     show.play(lambda world: next(turns, None))
     if show.error:
@@ -43,7 +44,8 @@ class Frames(unittest.TestCase):
         self.assertFalse(show.running)
 
     def test_opens_on_the_map_with_everyone_in_the_village(self):
-        frame = Show(World(seed=1), 1, "test").frames[0]
+        world = World(seed=1, scenario=small_colony)
+        frame = Show(world, 1, "test").frames[0]
         self.assertEqual(frame["land"][1], ".#.123H")
         self.assertEqual(frame["land"][6], "V......")
         self.assertEqual([c["at"] for c in frame["colonists"]], ["A7"] * 4)
@@ -55,10 +57,22 @@ class Frames(unittest.TestCase):
         self.assertEqual(frame["finals"], [])
 
     def test_buried_treasures_show_until_they_are_opened(self):
-        frames = played().frames
-        self.assertEqual(frames[0]["treasures"],
+        dig = {"do": "dig", "at": "D2"}
+        world = World(1, (0,), small_colony)
+        world.tiles[3, 1].level = 0
+        world.colonists[0].pos = 2, 1
+        show = Show(world, 1, "test")
+        show.play(lambda world: (dig,))
+        self.assertEqual(show.frames[0]["treasures"],
                          [["far-glass", "D2", False], ["seed vault", "F3", True]])
-        self.assertEqual(frames[-1]["treasures"], [["far-glass", "D2", False]])
+        self.assertEqual(show.frames[-1]["treasures"], [["seed vault", "F3", True]])
+
+    def test_shows_the_whole_first_colony_map(self):
+        frame = Show(World(seed=1), 1, "test").frames[0]
+        self.assertEqual([len(row) for row in frame["land"]], [21] * 21)
+        self.assertEqual("".join(frame["land"]).count("H"), 6)
+        self.assertEqual(frame["raven"], "K11")
+        self.assertEqual(len(frame["treasures"]), 6)
 
     def test_a_fight_at_any_stand_is_told(self):
         world = World(seed=1)
