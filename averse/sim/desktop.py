@@ -1,4 +1,4 @@
-"""A start menu shortcut for the sim report, for people who don't use a terminal."""
+"""Start menu shortcuts and windows, for people who don't use a terminal."""
 
 import shutil
 import subprocess
@@ -10,22 +10,25 @@ MENU = Path.home() / ".local/share/applications"
 TITLE = "Sim report"
 
 
-def add_shortcut(menu=MENU):
+def add_shortcut(menu=MENU, *, file="averse-sim-report", title=TITLE,
+                 comment="Measure a sim from its backup file",
+                 run="averse.sim --choose", icon="applications-graphics",
+                 category="Graphics"):
     """Write the menu entry, or replace the one that is there."""
     python = "/usr/bin/python3"
     if not Path(python).exists():
         python = sys.executable
     menu.mkdir(parents=True, exist_ok=True)
-    entry = menu / "averse-sim-report.desktop"
+    entry = menu / f"{file}.desktop"
     entry.write_text(f"""[Desktop Entry]
 Type=Application
-Name={TITLE}
-Comment=Measure a sim from its backup file
-Exec="{python}" -m averse.sim --choose
+Name={title}
+Comment={comment}
+Exec="{python}" -m {run}
 Path={HOME}
-Icon=applications-graphics
+Icon={icon}
 Terminal=false
-Categories=Graphics;
+Categories={category};
 """, encoding="utf-8")
     return entry
 
@@ -46,12 +49,12 @@ def choose_file():
     return Path(answer) if answer else None
 
 
-def show_problem(message):
+def show_problem(message, title=TITLE):
     if shutil.which("kdialog"):
-        subprocess.run(["kdialog", "--title", TITLE, "--error", message])
+        subprocess.run(["kdialog", "--title", title, "--error", message])
     elif shutil.which("zenity"):
         subprocess.run(["zenity", "--error", "--no-markup",
-                        f"--title={TITLE}", f"--text={message}"])
+                        f"--title={title}", f"--text={message}"])
 
 
 def open_report(path):
