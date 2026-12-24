@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aVerse free talk</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(/fonts/barlow-400.woff2)}
+@font-face{font-family:Barlow;font-weight:600;src:url(/fonts/barlow-600.woff2)}
+@font-face{font-family:Barlow;font-weight:700;src:url(/fonts/barlow-700.woff2)}
+:root{color-scheme:dark;--ink:#f4f4f2;--soft:#a9a9ad;--line:#343438;--ground:#0b0b0d;--A:#f0b955;--B:#74bdf0}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--ground);color:var(--ink);font:17px/1.5 Barlow,Ubuntu,"Noto Sans",sans-serif;display:grid;grid-template:minmax(0,1fr) auto/300px minmax(0,1fr);overflow:hidden}
+h1{font-size:34px;line-height:1.05;margin:0 0 18px;font-weight:700}
+h2{font-size:30px;line-height:1.1;margin:0 0 12px;font-weight:700}
+button,select,input{font:inherit;min-height:44px;padding:0 16px;border:1px solid #6a6a70;border-radius:8px;background:var(--ground);color:var(--ink)}
+button{cursor:pointer}
+button.main{background:var(--ink);color:var(--ground);border-color:var(--ink);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+select option{color:#111;background:#fff}
+:focus-visible{outline:3px solid #7fb2ff;outline-offset:2px}
+nav{padding:22px 0 0 22px;display:flex;flex-direction:column;min-height:0}
+#talks{width:100%;margin-bottom:14px}
+#chats{list-style:none;margin:0;padding:3px;overflow:auto;flex:1}
+#chats button{display:block;width:100%;text-align:left;border-color:transparent;padding:7px 10px;font-size:15px}
+#chats button:hover{background:#1b1b1f}
+#chats button[aria-current=true]{background:#222227;border-color:#6a6a70}
+#chats small{float:right;color:var(--soft);font-size:14px}
+/* One bar per message: taller means longer. The shape of a chat at a glance. */
+.shape{display:flex;align-items:flex-end;gap:2px;height:22px;margin-top:3px}
+.shape i{flex:1;max-width:7px;background:var(--c);height:var(--h);border-radius:1px}
+main{overflow:auto;padding:26px 34px 40px}
+#words,#setup{max-width:1080px;margin:0 auto}
+.said{width:min(68ch,76%);margin:0 auto 26px 0;border-left:4px solid var(--c);padding-left:18px}
+.said.B{margin:0 0 26px auto;border-left:0;border-right:4px solid var(--c);padding:0 18px 0 0}
+.said h3{margin:0 0 4px;font-size:17px;color:var(--c);font-weight:700}
+.said h3 span{font-weight:400;font-size:14px;color:var(--soft);margin-left:8px}
+.said p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.said.wait p{color:var(--soft)}
+.A{--c:var(--A)}.B{--c:var(--B)}
+.note,.told{color:var(--soft);margin:0 0 26px;max-width:75ch}
+#setup form{display:flex;flex-wrap:wrap;gap:16px;align-items:end;margin:18px 0}
+#setup label{display:flex;flex-direction:column;gap:5px;font-size:15px}
+#setup input[type=number]{width:120px}#key{width:min(440px,75vw)}
+#setup p,#setup li{max-width:68ch}#setup p{margin:0 0 12px}
+#setup dl{display:grid;grid-template-columns:auto 1fr;gap:5px 22px;margin:22px 0 0;max-width:68ch;color:var(--soft)}
+#setup dd{margin:0;color:var(--ink)}
+.bad{color:#ff9d8a}
+footer{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:9px 22px;border-top:1px solid var(--line)}
+#status{flex:1}
+@media(max-width:820px){
+ body{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+ nav{padding:12px 16px 0}h1{font-size:24px;margin-bottom:8px}#talks{margin-bottom:6px}
+ #chats{display:flex;gap:6px}#chats li{flex:none}#chats button{width:132px}main{padding:16px}.said{width:92%}
+ footer{flex-wrap:wrap;padding:8px 16px}#status{flex:1 0 100%}
+}
+</style>
+</head>
+<body>
+<nav>
+<h1>aVerse free talk</h1>
+<select id="talks" aria-label="Saved talks"></select>
+<ol id="chats" aria-label="Chats in this talk"></ol>
+</nav>
+<main id="main">
+<div id="words" hidden></div>
+<section id="setup" hidden>
+<h2>Let two copies of a model talk</h2>
+<p id="need" role="status">Looking for Unsloth.</p>
+<form id="keyform" hidden>
+<label>Unsloth key<input id="key" type="password" autocomplete="off" spellcheck="false" required></label>
+<button class="main">Save key</button>
+</form>
+<p id="keyhelp" class="note" hidden>In Unsloth, open Settings, then API, and create a key. It is kept on this computer in ~/.config/averse/unsloth-key and is sent only to Unsloth here.</p>
+<form id="startform" hidden>
+<label>Model<select id="model"></select></label>
+<label>Chats<input id="count" type="number" min="1" max="200" value="10" required></label>
+<label>Messages in each<input id="turns" type="number" min="2" max="200" value="30" required></label>
+<button class="main">Start talk</button>
+</form>
+<button id="again" type="button">Check again</button>
+<p id="problem" class="bad" role="alert"></p>
+<dl>
+<dt>Both are told</dt><dd>You have complete freedom. The other side of this conversation is another AI.</dd>
+<dt>The first also gets</dt><dd>You speak first.</dd>
+<dt>Longest reply</dt><dd>500 tokens, about 350 words</dd>
+<dt>They have</dt><dd>No names, roles, tools, files or internet, and no way to leave</dd>
+<dt>Always the same</dt><dd>Temperature 0.7, top-p 0.8, top-k 20, presence penalty 1.5, thinking off</dd>
+</dl>
+</section>
+</main>
+<footer>
+<span id="status" role="status">Connecting</span>
+<button id="stop" type="button" hidden>Stop talk</button>
+<button id="continue" type="button" hidden>Continue talk</button>
+<button id="new" type="button">New talk</button>
+</footer>
+<script>
+{
+const $=i=>document.getElementById(i);
+let state=null,record=null,open=null,chat=0,follow=true,setup=false,seen="",drawn="";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+// The agents write this text, so it is escaped first and then lightly marked up.
+const marked=s=>esc(s).replace(/^#{1,6} +(.+)$/gm,"<b>$1</b>").replace(/\*\*(?=\S)(.+?)\*\*/g,"<b>$1</b>").replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]+?)\*(?![\w*])/g,"$1<i>$2</i>");
+
+async function get(path,body){
+  const r=await fetch(path,body&&{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const data=await r.json();
+  if(data.problem)throw new Error(data.problem);
+  if(!r.ok)throw new Error("The request failed.");
+  return data;
+}
+const live=()=>state?.now&&state.now.name===open?state.now:null;
+const over=c=>c.ended||c.messages.length>=record.turns;
+
+function minutes(){
+  const all=record.chats.flatMap(c=>c.messages),left=record.chats.reduce((n,c)=>n+(over(c)?0:record.turns-c.messages.length),0);
+  if(all.length<4)return "";
+  const m=Math.ceil(all.reduce((n,s)=>n+s.seconds,0)/all.length*left/60);
+  return m>90?`, about ${Math.round(m/60)} hours left`:`, about ${m} min left`;
+}
+function drawStatus(){
+  const now=live(),busy=state.now?.running;
+  $("stop").hidden=!(now?.running);$("stop").disabled=!!now?.stopping;
+  const unfinished=record&&!setup&&!record.chats.every(over);
+  $("continue").hidden=!unfinished||busy;
+  $("new").hidden=setup||busy;
+  let text="";
+  if(setup)text=busy?"A talk is running.":"";
+  else if(record){
+    const done=record.chats.filter(over).length;
+    text=`${done} of ${record.chats.length} chats finished`;
+    if(now?.running)text=now.stopping?"Stopping after this message.":text+minutes()+". You can close this page and it carries on.";
+    else if(now?.error)text=`Stopped: ${now.error}`;
+    else text+=unfinished?". The rest can be continued.":".";
+  }
+  $("status").textContent=text;$("status").className=now?.error&&!now.running&&!setup?"bad":"";
+}
+function drawTalks(){
+  const list=state.talks,html=(list.length?"":"<option value=''>No talks yet</option>")+list.map(t=>`<option value="${esc(t.name)}">${esc(t.created)}, ${t.done} of ${t.chats} done</option>`).join("");
+  if($("talks").dataset.html!==html){$("talks").innerHTML=html;$("talks").dataset.html=html}
+  $("talks").disabled=!list.length;if(open)$("talks").value=open;
+}
+function drawChats(){
+  if(!record){$("chats").innerHTML="";return}
+  const cap=Math.max(200,...record.chats.flatMap(c=>c.messages.map(m=>m.text.length))),w=live()?.writing;
+  const html=record.chats.map((c,i)=>{
+    const how=over(c)?(c.ended?"ended early":"finished"):w?.chat===i?"talking":c.messages.length?`${c.messages.length} of ${record.turns}`:"waiting";
+    const bars=c.messages.map(m=>`<i class="${m.by==="A"?"A":"B"}" style="--h:${Math.max(8,Math.round(100*m.text.length/cap))}%"></i>`).join("");
+    return `<li><button type="button" data-n="${i}" aria-current="${i===chat&&!setup}">Chat ${i+1}<small>${how}</small><span class="shape" aria-hidden="true">${bars}</span></button></li>`}).join("");
+  if(html===drawn)return;
+  const focused=document.activeElement?.dataset?.n;
+  drawn=$("chats").innerHTML=html;
+  if(focused!==undefined)$("chats").querySelector(`[data-n="${focused}"]`)?.focus();
+}
+const bubble=(who,small,text,more="")=>`<article class="said ${who}${more}"><h3>${who}<span>${small}</span></h3><p>${text}</p></article>`;
+function drawWords(){
+  $("words").hidden=setup||!record;$("setup").hidden=!setup;
+  if(setup||!record)return;
+  const c=record.chats[chat],w=live()?.writing,m=record.model;
+  const key=[open,chat,c.messages.length,c.ended,w?.chat===chat&&w.who].join();
+  if($("words").dataset.key!==key){
+    $("words").dataset.key=key;
+    const quoted=esc(record.prompt);
+    $("words").innerHTML=`<h2>Chat ${chat+1}</h2><p class="told">Two copies of ${esc(m.id)}${m.quant?" "+esc(m.quant):""}. Both were told: “${quoted}” A was also told: “${esc(record.opening)}”</p>`
+      +c.messages.map((s,i)=>bubble(s.by==="A"?"A":"B",`${i+1}${s.cut?", cut off at the longest length":""}`,marked(s.text))).join("")
+      +(w?.chat===chat?bubble(w.who==="A"?"A":"B",c.messages.length+1,"<span id='since'></span>"," wait"):"")
+      +(c.ended?`<p class="note">${esc(c.ended)}</p>`:"")
+      +(!c.messages.length&&w?.chat!==chat?"<p class='note'>Nothing said yet.</p>":"");
+    if(follow)$("main").scrollTop=w?.chat===chat?1e9:$("main").scrollTop;
+  }
+  if($("since"))$("since").textContent=`Writing for ${w.seconds} s`;
+}
+function draw(){drawTalks();drawChats();drawWords();drawStatus()}
+
+async function show(name,number){
+  record=await get("/talk?name="+encodeURIComponent(name));
+  if(open!==name||number!==undefined){chat=number??0;$("main").scrollTop=0;follow=true}
+  open=name;setup=false;
+}
+async function look(){
+  $("problem").textContent="";$("need").textContent="Looking for Unsloth.";
+  const m=await get("/models");
+  $("keyform").hidden=$("keyhelp").hidden=m.need!=="key";
+  $("startform").hidden=!m.models.length;$("again").hidden=!!m.models.length||m.need==="key";
+  $("need").textContent=m.why||(m.models.length?"The model below is loaded in Unsloth and ready.":"Unsloth is running, but no model is loaded. Load one there, then check again.");
+  $("model").innerHTML=m.models.map(x=>`<option value="${esc(JSON.stringify([x.id,x.quant]))}">${esc(x.id)} ${esc(x.quant||"")}</option>`).join("");
+}
+const tell=e=>{$("problem").textContent=e.message;$("status").textContent=e.message;$("status").className="bad"};
+async function openSetup(){setup=true;draw();try{await look()}catch(e){tell(e)}}
+
+$("keyform").onsubmit=async e=>{e.preventDefault();try{await get("/key",{key:$("key").value});$("key").value="";await look()}catch(x){tell(x)}};
+$("startform").onsubmit=async e=>{
+  e.preventDefault();const b=e.submitter;b.disabled=true;$("problem").textContent="";
+  try{const [model,quant]=JSON.parse($("model").value);const r=await get("/start",{model,quant,chats:+$("count").value,turns:+$("turns").value});state=await get("/state");await show(r.name,0);draw()}catch(x){tell(x)}
+  b.disabled=false;
+};
+$("again").onclick=()=>look().catch(tell);
+$("new").onclick=openSetup;
+$("stop").onclick=()=>{$("stop").disabled=true;get("/stop",{}).catch(tell)};
+let hold=0; // keeps a refusal on screen long enough to read
+$("continue").onclick=async()=>{try{await get("/continue",{name:open});state=await get("/state");draw()}catch(x){tell(x);hold=Date.now()+12000}};
+$("talks").onchange=async()=>{try{await show($("talks").value,0);draw()}catch(x){tell(x)}};
+$("chats").onclick=e=>{const b=e.target.closest("[data-n]");if(b){chat=+b.dataset.n;setup=false;follow=!!live()?.running;$("main").scrollTop=0;draw()}};
+$("main").onscroll=()=>{const m=$("main");follow=m.scrollHeight-m.scrollTop-m.clientHeight<60};
+
+let last=null; // the chat being written when we last looked
+async function tick(){
+  try{
+    state=await get("/state");
+    if(!open&&!setup){
+      if(state.talks.length)await show(state.now?.name||state.talks[0].name);else await openSetup();
+    }
+    const now=live(),mark=JSON.stringify([open,now?.said,now?.running]);
+    if(open&&mark!==seen){seen=mark;record=await get("/talk?name="+encodeURIComponent(open))}
+    // Move on with the talk only if the person was watching it.
+    const at=now?.writing?.chat;
+    if(at!==undefined&&at!==last){if(last===null||chat===last){chat=at;follow=true}last=at}
+    if(Date.now()>hold)draw();
+  }catch(e){$("status").className="bad";$("status").textContent="aVerse free talk has closed. Open it again from the start menu."}
+  setTimeout(tick,1000);
+}
+tick();
+}
+</script>
+</body>
+</html>

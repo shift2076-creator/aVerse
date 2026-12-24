@@ -1,0 +1,275 @@
+"""Let two copies of a model talk freely: python3 -m averse.talk"""
+
+import argparse
+import json
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from averse.live import FONTS, HOST
+from averse.live import PAGE as LIVE_PAGE
+from averse.sim import desktop
+from averse.talk import model, talk
+
+PAGE = Path(__file__).with_name("live.html")
+RUNS = desktop.HOME / "runs"
+TITLE = "aVerse free talk"
+PORT = 8766
+IDLE = 15 * 60  # close after this long with no page open and no talk running
+
+
+class Refused(Exception):
+    """A request that can't be done now, with the reason for the person."""
+
+
+class App:
+    """What the page can see and ask for."""
+
+    def __init__(self, server, folder=RUNS):
+        self.server, self.folder = server, folder
+        self.runner = None
+        self.lock = threading.Lock()
+
+    def load(self, name):
+        """Read one saved talk. Only names that are really there are opened."""
+        for path in self.folder.glob("talk-*.json"):
+            if path.stem == name:
+                return json.loads(path.read_text(encoding="utf-8")), path
+        raise Refused("That talk is no longer there.")
+
+    def talks(self):
+        found = []
+        for path in sorted(self.folder.glob("talk-*.json"), reverse=True):
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+                found.append({
+                    "name": path.stem, "created": record["created"],
+                    "chats": len(record["chats"]),
+                    "done": sum(talk.finished(record, c) for c in record["chats"]),
+                })
+            except (OSError, ValueError, KeyError, TypeError):
+                continue  # a damaged file must not hide the others
+        return found
+
+    def state(self):
+        runner = self.runner
+        writing = runner and runner.writing
+        return {
+            "app": TITLE, "talks": self.talks(),
+            "now": runner and {
+                "name": runner.path.stem, "running": runner.running,
+                "stopping": runner.stopping, "error": runner.error,
+                "said": sum(len(c["messages"]) for c in runner.record["chats"]),
+                "writing": writing and {
+                    "chat": writing[0], "who": writing[1],
+                    "seconds": int(time.monotonic() - writing[2])},
+            },
+        }
+
+    def models(self):
+        """Which models are ready, or what the person has to do first."""
+        try:
+            return {"models": self.server.loaded(), "need": None}
+        except model.KeyNeeded as error:
+            return {"models": [], "need": "key", "why": str(error)}
+        except model.ModelError as error:
+            return {"models": [], "need": "server", "why": str(error)}
+
+    def use_key(self, body):
+        key = body.get("key")
+        if not isinstance(key, str) or not key.strip().isascii() \
+                or not key.strip().isprintable() or not key.strip():
+            raise Refused("That is not a key. It starts with sk-unsloth-.")
+        old, self.server.key = self.server.key, key.strip()
+        try:
+            self.server.loaded()
+        except model.ModelError as error:
+            self.server.key = old
+            raise Refused(str(error)) from None
+        model.save_key(self.server.key)
+        return {}
+
+    def start(self, body):
+        chats, turns = body.get("chats"), body.get("turns")
+        if type(chats) is not int or type(turns) is not int \
+                or not (1 <= chats <= 200 and 2 <= turns <= 200):
+            raise Refused("Use 1 to 200 chats, and 2 to 200 messages in each.")
+        with self.lock:
+            chosen = self._ready(body.get("model"), body.get("quant"))
+            record = talk.new_record(chosen, chats, turns)
+            self.folder.mkdir(parents=True, exist_ok=True)
+            path = self.folder / f"talk-{time.strftime('%Y%m%d-%H%M%S')}.json"
+            if path.exists():
+                raise Refused("A talk started this very second. Try again.")
+            return self._run(record, path, chosen)
+
+    def carry_on(self, body):
+        with self.lock:
+            record, path = self.load(body.get("name"))
+            held = record["model"]
+            return self._run(record, path, self._ready(held["id"], held["quant"]))
+
+    def stop(self, body):
+        if self.runner:
+            self.runner.stopping = True
+        return {}
+
+    def _ready(self, name, quant):
+        """The loaded model with this name. One talk never mixes two models."""
+        if self.runner and self.runner.running:
+            raise Refused("A talk is still running. Stop it first.")
+        try:
+            loaded = self.server.loaded()
+        except model.ModelError as error:
+            raise Refused(str(error)) from None
+        for row in loaded:
+            if (row["id"], row["quant"]) == (name, quant):
+                return row
+        raise Refused(f"Load {name} {quant or ''} in Unsloth first.".replace("  ", " "))
+
+    def _run(self, record, path, chosen):
+        need = talk.room_needed(record)
+        if chosen["context"] and chosen["context"] < need:
+            raise Refused(
+                f"The model is loaded with room for {chosen['context']:,} tokens, and "
+                f"this talk can need {need:,}. Load it again in Unsloth with a larger "
+                "context length.")
+        self.runner = talk.Runner(self.server, record, path)
+        self.runner.start()
+        return {"name": path.stem}
+
+
+def make_server(app, port):
+    asks = {"/key": app.use_key, "/start": app.start,
+            "/continue": app.carry_on, "/stop": app.stop}
+
+    class Handler(BaseHTTPRequestHandler):
+        def _from_here(self):
+            """Another website must not read this or start anything."""
+            self.server.last_seen = time.monotonic()
+            port = self.server.server_port
+            hosts = f"{HOST}:{port}", f"localhost:{port}"
+            origin = self.headers.get("Origin")
+            return (self.headers.get("Host") in hosts
+                    and origin in (None, *(f"http://{host}" for host in hosts)))
+
+        def do_GET(self):
+            if not self._from_here():
+                return self.send_error(403)
+            url = urlsplit(self.path)
+            if url.path == "/":
+                return self._send("text/html; charset=utf-8", PAGE.read_bytes())
+            if url.path in FONTS:
+                font = (LIVE_PAGE.parent / url.path[1:]).read_bytes()
+                return self._send("font/woff2", font)
+            if url.path == "/state":
+                return self._json(app.state())
+            if url.path == "/models":
+                return self._json(app.models())
+            if url.path == "/talk":
+                name = parse_qs(url.query).get("name", [""])[0]
+                return self._answer(lambda: app.load(name)[0])
+            self.send_error(404)
+
+        def do_POST(self):
+            # A form on another website can't send this type without asking first.
+            if not self._from_here() \
+                    or self.headers.get("Content-Type") != "application/json":
+                return self.send_error(403)
+            ask = asks.get(self.path)
+            size = self.headers.get("Content-Length", "")
+            if not ask or not size.isdecimal() or int(size) > 10_000:
+                return self.send_error(400)
+            try:
+                body = json.loads(self.rfile.read(int(size)))
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                return self.send_error(400)
+            self._answer(lambda: ask(body))
+
+        def _answer(self, work):
+            try:
+                self._json(work())
+            except (Refused, OSError, ValueError) as error:
+                self._json({"problem": str(error)}, 409)
+
+        def _json(self, data, status=200):
+            self._send("application/json", json.dumps(data).encode(), status)
+
+        def _send(self, kind, body, status=200):
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer((HOST, port), Handler)
+    server.last_seen = time.monotonic()
+    return server
+
+
+def close_when_idle(app, server, idle=IDLE, every=30):
+    """Started from the menu there is no window to close, so it ends by itself."""
+    while True:
+        time.sleep(every)
+        busy = app.runner and app.runner.running
+        if not busy and time.monotonic() - server.last_seen > idle:
+            return server.shutdown()
+
+
+def already_open(address):
+    try:
+        with model.OPENER.open(address + "/state", timeout=5) as reply:
+            return json.load(reply).get("app") == TITLE
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="python3 -m averse.talk", description=__doc__)
+    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--open", action="store_true",
+                        help="open the browser, and close by itself when unused")
+    parser.add_argument("--add-shortcut", action="store_true",
+                        help=f"put {TITLE} in the start menu")
+    args = parser.parse_args(argv)
+    if args.add_shortcut:
+        entry = desktop.add_shortcut(
+            desktop.MENU, file="averse-free-talk", title=TITLE,
+            comment="Let two copies of a model talk with complete freedom",
+            run="averse.talk --open", icon="internet-chat", category="Science")
+        return print(f"Added {TITLE} to the start menu: {entry}")
+    address = f"http://{HOST}:{args.port}"
+    app = App(model.Unsloth())
+    try:
+        server = make_server(app, args.port)
+    except OSError as error:
+        if already_open(address):
+            print(f"Already open at {address}")
+            return args.open and subprocess.run(["xdg-open", address])
+        problem = f"Cannot use port {args.port}: {error.strerror}."
+        if args.open:
+            desktop.show_problem(problem, TITLE)
+        sys.exit(problem)
+    address = f"http://{HOST}:{server.server_port}"
+    print(f"Open {address} in your browser. Press Ctrl+C here to stop.", flush=True)
+    if args.open:
+        threading.Thread(target=close_when_idle, args=(app, server), daemon=True).start()
+        subprocess.Popen(["xdg-open", address])
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.")
+
+
+if __name__ == "__main__":
+    main()
