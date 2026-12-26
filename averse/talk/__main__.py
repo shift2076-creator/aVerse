@@ -51,6 +51,10 @@ class App:
                 return json.loads(path.read_text(encoding="utf-8")), path
         raise Refused("That talk is no longer there.")
 
+    def asks(self):
+        """What else the page can ask for, by address."""
+        return {}
+
     def picture(self, name, which):
         """The bytes of a saved PNG, for an app that has them."""
         raise Refused("There are no pictures here.")
@@ -169,7 +173,8 @@ def make_server(app, port=0):
         return {}
 
     asks = {"/key": app.use_key, "/start": app.start,
-            "/continue": app.carry_on, "/stop": app.stop, "/close": close}
+            "/continue": app.carry_on, "/stop": app.stop, "/close": close,
+            **app.asks()}
     page = app.PAGE.read_bytes()  # an update must not mix with what is running
 
     class Handler(BaseHTTPRequestHandler):
