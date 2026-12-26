@@ -232,7 +232,7 @@ $("startform").onsubmit=async e=>{
     const r=await get("/start",{model,quant,chats:+$("chats").value,turns:+$("turns").value,number,traits:levels});state=await get("/state");await show(r.name);render()}catch(x){tell(x)}
   b.disabled=false;
 };
-// The sliders. This browser remembers them for the next run.
+// The sliders. They start where the last run had them.
 let levels=null;
 function drawAgent(a){
   const T=state.traits,told=[T.clue];
@@ -241,15 +241,13 @@ function drawAgent(a){
   $("w"+a).textContent=told.join("\n");$("x"+a).textContent="Temperature "+T.temperatures[levels[a][T.creativity]-1];
 }
 function makeSliders(){
-  const T=state.traits;let kept=null;
-  try{kept=JSON.parse(localStorage.getItem("traits"))}catch(e){}
+  const T=state.traits,kept=T.last;
   const level=v=>[1,2,3,4,5].includes(v)?v:3;
   levels=Object.fromEntries(["A","B"].map(a=>[a,Object.fromEntries(T.all.map(t=>[t.name,level(kept?.[a]?.[t.name])]))]));
-  const keep=a=>{drawAgent(a);try{localStorage.setItem("traits",JSON.stringify(levels))}catch(e){}};
   $("two").innerHTML=["A","B"].map(a=>`<section class="agent ${a}"><div class="head"><span class="mark" aria-hidden="true">${a}</span><h3>Agent ${a}</h3><button id="mid${a}" type="button">All to middle</button></div>${T.all.map((t,i)=>`<div class="t" id="t${a}${i}"><label for="s${a}${i}">${esc(t.name)}</label><output id="o${a}${i}"></output><input type="range" min="1" max="5" id="s${a}${i}"><div class="ends"><span>${esc(t.low)}</span><span>${esc(t.high)}</span></div></div>`).join("")}<div class="told"><span>What agent ${a} is told</span><p id="w${a}"></p><span id="x${a}"></span></div></section>`).join("");
   for(const a of["A","B"]){
-    T.all.forEach((t,i)=>$("s"+a+i).oninput=e=>{levels[a][t.name]=+e.target.value;keep(a)});
-    $("mid"+a).onclick=()=>{for(const t of T.all)levels[a][t.name]=3;keep(a)};
+    T.all.forEach((t,i)=>$("s"+a+i).oninput=e=>{levels[a][t.name]=+e.target.value;drawAgent(a)});
+    $("mid"+a).onclick=()=>{for(const t of T.all)levels[a][t.name]=3;drawAgent(a)};
     drawAgent(a);
   }
 }

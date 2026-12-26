@@ -1,11 +1,14 @@
 """Let two copies of a model talk freely: python3 -m averse.talk"""
 
 import argparse
+import fcntl
 import json
+import os
 import subprocess
-import sys
 import threading
 import time
+import urllib.request
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -17,6 +20,8 @@ from averse.talk import model, talk
 
 PAGE = Path(__file__).with_name("live.html")
 RUNS = desktop.HOME / "runs"
+OPEN_APPS = Path(os.environ.get("XDG_RUNTIME_DIR") or Path.home() / ".cache") / "averse"
+VERSION = max(f.stat().st_mtime_ns for f in PAGE.parents[1].rglob("*.py"))
 IDLE = 15 * 60  # close after this long with no page open and no talk running
 
 
@@ -30,7 +35,7 @@ class App:
     TITLE = "aVerse free talk"
     COMMENT = "Let two copies of a model talk with complete freedom"
     MODULE, FILE, ICON = "averse.talk", "averse-free-talk", "internet-chat"
-    PORT, PAGE, KIND = 8766, PAGE, "talk"  # the kind begins the name of each save
+    PAGE, KIND = PAGE, "talk"  # the kind begins the name of each save
     game = talk
 
     def __init__(self, server, folder=RUNS):
@@ -63,7 +68,7 @@ class App:
         runner = self.runner
         writing = runner and runner.writing
         return {
-            "app": self.TITLE, "talks": self.talks(),
+            "app": self.TITLE, "version": VERSION, "talks": self.talks(),
             "now": runner and {
                 "name": runner.path.stem, "running": runner.running,
                 "stopping": runner.stopping, "error": runner.error,
@@ -150,9 +155,17 @@ class App:
         return {"name": path.stem}
 
 
-def make_server(app, port):
+def make_server(app, port=0):
+    """Port 0 is any free one, so another program can never be in the way."""
+    def close(body):
+        if app.runner and app.runner.running:
+            raise Refused("A talk is still running.")
+        threading.Timer(0.3, server.shutdown).start()  # after this answer is sent
+        return {}
+
     asks = {"/key": app.use_key, "/start": app.start,
-            "/continue": app.carry_on, "/stop": app.stop}
+            "/continue": app.carry_on, "/stop": app.stop, "/close": close}
+    page = app.PAGE.read_bytes()  # an update must not mix with what is running
 
     class Handler(BaseHTTPRequestHandler):
         def _from_here(self):
@@ -169,7 +182,7 @@ def make_server(app, port):
                 return self.send_error(403)
             url = urlsplit(self.path)
             if url.path == "/":
-                return self._send("text/html; charset=utf-8", app.PAGE.read_bytes())
+                return self._send("text/html; charset=utf-8", page)
             if url.path in FONTS:
                 font = (LIVE_PAGE.parent / url.path[1:]).read_bytes()
                 return self._send("font/woff2", font)
@@ -233,17 +246,49 @@ def close_when_idle(app, server, idle=IDLE, every=30):
             return server.shutdown()
 
 
-def already_open(address, title):
+def ask_open(address, path, body=None):
+    """Ask an app that is already open. None if it does not answer."""
+    request = urllib.request.Request(
+        address + path, body, {"Content-Type": "application/json"})
     try:
-        with model.OPENER.open(address + "/state", timeout=5) as reply:
-            return json.load(reply).get("app") == title
-    except (OSError, ValueError, AttributeError):
-        return False
+        with model.OPENER.open(request, timeout=2) as reply:
+            return json.load(reply)
+    except (OSError, ValueError, HTTPException):
+        return None
+
+
+def claim(note, wait=4):
+    """Be the only one open. Returns the held note, or the address of the one
+    that is open already. (None, None) if that one is stuck, so start anyway."""
+    try:
+        note.parent.mkdir(parents=True, exist_ok=True)
+        held = open(note, "a+", encoding="utf-8")
+    except OSError:
+        return None, None  # better two open than none
+    until = time.monotonic() + wait
+    while time.monotonic() < until:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            held.truncate(0)
+            return held, None
+        except OSError:
+            held.seek(0)
+            address = held.read().strip()
+            state = address and ask_open(address, "/state")
+            if state:
+                busy = state["now"] and state["now"]["running"]
+                # One from before an update makes way, unless it is in use.
+                if busy or state["version"] == VERSION \
+                        or ask_open(address, "/close", b"{}") is None:
+                    held.close()
+                    return None, address
+        time.sleep(0.1)
+    held.close()
+    return None, None
 
 
 def main(argv=None, screen=App):
     parser = argparse.ArgumentParser(prog=f"python3 -m {screen.MODULE}", description=screen.COMMENT)
-    parser.add_argument("--port", type=int, default=screen.PORT)
     parser.add_argument("--open", action="store_true",
                         help="open the browser, and close by itself when unused")
     parser.add_argument("--add-shortcut", action="store_true",
@@ -255,19 +300,16 @@ def main(argv=None, screen=App):
             comment=screen.COMMENT, run=f"{screen.MODULE} --open", icon=screen.ICON,
             category="Science")
         return print(f"Added {screen.TITLE} to the start menu: {entry}")
-    address = f"http://{HOST}:{args.port}"
+    held, address = claim(OPEN_APPS / screen.KIND)
+    if address:
+        print(f"Already open at {address}")
+        return args.open and subprocess.run(["xdg-open", address])
     app = screen(model.Unsloth())
-    try:
-        server = make_server(app, args.port)
-    except OSError as error:
-        if already_open(address, screen.TITLE):
-            print(f"Already open at {address}")
-            return args.open and subprocess.run(["xdg-open", address])
-        problem = f"Cannot use port {args.port}: {error.strerror}."
-        if args.open:
-            desktop.show_problem(problem, screen.TITLE)
-        sys.exit(problem)
+    server = make_server(app)
     address = f"http://{HOST}:{server.server_port}"
+    if held:  # kept until this program ends, however it ends
+        held.write(address)
+        held.flush()
     print(f"Open {address} in your browser. Press Ctrl+C here to stop.", flush=True)
     if args.open:
         threading.Thread(target=close_when_idle, args=(app, server), daemon=True).start()

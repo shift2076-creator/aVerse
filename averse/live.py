@@ -257,7 +257,10 @@ def make_server(show, port, page=PAGE):
         def log_message(self, *args):
             pass
 
-    return ThreadingHTTPServer((HOST, port), Handler)
+    try:
+        return ThreadingHTTPServer((HOST, port), Handler)
+    except OSError:  # another program has it, so take any free one
+        return ThreadingHTTPServer((HOST, 0), Handler)
 
 
 def main():
@@ -265,7 +268,7 @@ def main():
     parser.add_argument("way", choices=LIVES, nargs="?")
     parser.add_argument("--turns", type=int, help="180, or as in the loaded run")
     parser.add_argument("--seed", type=int, help="1, or as in the loaded run")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=0, help="any free one")
     parser.add_argument(
         "--think", type=float, default=0, metavar="SECONDS",
         help="wait this long before each action, to rehearse a slow model",
@@ -308,11 +311,7 @@ def main():
         turns = saved["last_turn"] if args.turns is None else args.turns
         show = Show(world, turns, f"{args.way} script", path)
         choose = replay(saved, args.before_turn, choose)
-    try:
-        server = make_server(show, args.port)
-    except OSError as error:
-        parser.exit(1, f"Cannot use port {args.port}: {error.strerror}. "
-                       "Try another one with --port.\n")
+    server = make_server(show, args.port)
     if not args.way:
         pass  # a saved run has already been played through
     elif args.think:

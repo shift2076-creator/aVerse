@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import socket
 import tempfile
 import threading
 import unittest
@@ -239,6 +240,15 @@ class Server(unittest.TestCase):
         self.assertEqual(self.get("/fonts/../live.py")[0], 404)
         self.assertEqual(self.get("/frames?after=x")[0], 400)
         self.assertEqual(self.get("/elsewhere")[0], 404)
+
+
+
+class Ports(unittest.TestCase):
+    def test_a_busy_port_is_no_obstacle(self):
+        with socket.create_server(("127.0.0.1", 0)) as other:
+            busy = other.getsockname()[1]
+            with make_server(None, busy) as server:
+                self.assertNotEqual(server.server_port, busy)
 
 
 if __name__ == "__main__":

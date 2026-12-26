@@ -1,4 +1,5 @@
 import json
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -207,6 +208,11 @@ class Running(test_talk.TalkCase):
         self.assertTrue(name.startswith("universe-"))
         self.assertEqual(record["chats"][0]["universe"], world.make(417))
         self.assertEqual(self.app.talks()[0]["done"], 2)
+        shy = {**traits.PLAIN, "Assertiveness": 1}
+        time.sleep(1)  # runs are named by the second
+        self.app.start({**ask, "chats": 1, "traits": {"A": shy, "B": traits.PLAIN}})
+        test_talk.Talking.wait(self)
+        self.assertEqual(self.app.state()["traits"]["last"]["A"], shy)
 
     def test_the_page_works_offline_and_has_its_own_shortcut(self):
         self.assertNotIn("https://", App.PAGE.read_text())

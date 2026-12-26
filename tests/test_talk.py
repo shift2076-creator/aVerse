@@ -1,5 +1,9 @@
 import json
 import os
+import signal
+import socket
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -232,13 +236,6 @@ class Serving(TalkCase):
         ended.join(3)
         self.assertFalse(ended.is_alive())
 
-    def test_a_second_start_opens_the_one_already_running(self):
-        with mock.patch.object(app_module.subprocess, "run") as run, \
-                mock.patch("builtins.print"):
-            main(["--open", "--port", str(self.server.server_port)])
-        address = f"http://127.0.0.1:{self.server.server_port}"
-        run.assert_called_once_with(["xdg-open", address])
-
     def test_the_shortcut_starts_this_and_leaves_the_sim_report_alone(self):
         with mock.patch.object(desktop, "MENU", self.folder / "menu"), \
                 mock.patch("builtins.print"):
@@ -246,6 +243,89 @@ class Serving(TalkCase):
         [entry] = (self.folder / "menu").iterdir()
         self.assertIn("Name=aVerse free talk\n", entry.read_text())
         self.assertIn("-m averse.talk --open\n", entry.read_text())
+
+
+class Opening(unittest.TestCase):
+    """Real programs, started the way the start menu starts them."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.opened = self.folder / "opened"
+        browser = self.folder / "xdg-open"
+        browser.write_text(f'#!/bin/sh\necho "$1" >> "{self.opened}"\n')
+        browser.chmod(0o755)
+
+    def start(self, module="averse.talk"):
+        program = subprocess.Popen(
+            [sys.executable, "-m", module, "--open"], cwd=desktop.HOME,
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+            env={**os.environ, "XDG_RUNTIME_DIR": str(self.folder),
+                 "PATH": f"{self.folder}:{os.environ['PATH']}"})
+        self.addCleanup(program.stderr.close)
+        self.addCleanup(program.wait)
+        self.addCleanup(program.kill)
+        return program
+
+    def addresses(self, count):
+        for _ in range(400):
+            found = self.opened.read_text().split() if self.opened.exists() else []
+            if len(found) >= count:
+                return found
+            time.sleep(0.05)
+        self.fail(f"the browser was opened {len(found)} times, not {count}")
+
+    def test_opens_while_other_programs_hold_the_old_ports(self):
+        for port in (8765, 8766, 8767):
+            other = socket.socket()
+            self.addCleanup(other.close)
+            try:
+                other.bind(("127.0.0.1", port))
+                other.listen()
+            except OSError:
+                pass  # held by something else already, which is the point
+        for count, module in enumerate(("averse.talk", "averse.universe"), 1):
+            program = self.start(module)
+            address = self.addresses(count)[-1]
+            self.assertEqual(app_module.ask_open(address, "/state")["talks"].__class__,
+                             list)
+            self.assertIsNone(program.poll())
+
+    def test_a_second_start_opens_the_one_already_running(self):
+        self.start()
+        [first] = self.addresses(1)
+        self.assertEqual(self.start().wait(10), 0)
+        self.assertEqual(self.addresses(2), [first, first])
+
+    def test_two_quick_clicks_open_one_program(self):
+        self.start(), self.start()
+        self.assertEqual(len(set(self.addresses(2))), 1)
+
+    def test_a_crash_leaves_nothing_in_the_way(self):
+        crashed = self.start()
+        self.addresses(1)
+        crashed.kill()
+        crashed.wait()
+        again = self.start()
+        self.assertIsNotNone(app_module.ask_open(self.addresses(2)[-1], "/state"))
+        self.assertIsNone(again.poll())
+
+    def test_a_stuck_one_does_not_keep_the_app_shut(self):
+        stuck = self.start()
+        [first] = self.addresses(1)
+        stuck.send_signal(signal.SIGSTOP)
+        self.start()
+        self.assertNotEqual(self.addresses(2)[-1], first)
+
+    def test_one_from_before_an_update_makes_way(self):
+        old = self.start()
+        [first] = self.addresses(1)
+        with mock.patch.object(app_module, "VERSION", 1):
+            held, address = app_module.claim(self.folder / "averse/talk")
+        self.assertIsNone(address)
+        held.close()
+        self.assertEqual(old.wait(10), 0)
 
 
 if __name__ == "__main__":

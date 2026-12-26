@@ -1,5 +1,6 @@
 """Put two copies of a model in a random universe: python3 -m averse.universe"""
 
+import json
 from pathlib import Path
 
 from averse.talk import __main__ as screen
@@ -11,12 +12,23 @@ class App(screen.App):
     COMMENT = "Put two copies of a model in a random universe with one clue"
     MODULE, FILE = "averse.universe", "averse-random-universe"
     ICON = "applications-science"
-    PORT, KIND = 8767, "universe"
+    KIND = "universe"
     PAGE = Path(__file__).with_name("live.html")
     game = run
 
+    def last_traits(self):
+        """The page starts from these. Its address changes, so it can't keep them."""
+        for path in sorted(self.folder.glob("universe-*.json"), reverse=True):
+            try:
+                agents = json.loads(path.read_text(encoding="utf-8"))["agents"]
+                return {who: agents[who]["traits"] for who in world.AGENTS}
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return None
+
     def state(self):
         return {**super().state(), "traits": {
+            "last": self.last_traits(),
             "all": traits.TRAITS, "steps": traits.STEPS, "clue": run.CLUE,
             "creativity": traits.CREATIVITY, "temperatures": traits.TEMPERATURES}}
 

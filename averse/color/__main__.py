@@ -100,7 +100,7 @@ def reopen(path):
 def main():
     parser = argparse.ArgumentParser(prog="python3 -m averse.color", description=__doc__)
     parser.add_argument("--turns", type=int, default=60)
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=0, help="any free one")
     parser.add_argument(
         "--think", type=float, default=0, metavar="SECONDS",
         help="wait this long before each action, to rehearse a slow model",
@@ -121,11 +121,7 @@ def main():
         RUNS.mkdir(exist_ok=True)
         path = RUNS / f"color-{time.strftime('%Y%m%d-%H%M%S')}.json"
         show = ColorShow(World(), args.turns, "A scripted colony", path)
-    try:
-        server = make_server(show, args.port, PAGE)
-    except OSError as error:
-        parser.exit(1, f"Cannot use port {args.port}: {error.strerror}. "
-                       "Try another one with --port.\n")
+    server = make_server(show, args.port, PAGE)
     if not args.load:
         if args.think:
             threading.Thread(target=show.play, args=(choose,), daemon=True).start()
