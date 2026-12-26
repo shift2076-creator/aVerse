@@ -77,7 +77,7 @@ class Runner:
     def run(self):
         try:
             for number, chat in enumerate(self.record["chats"]):
-                while not self.stopping and not finished(self.record, chat):
+                while not self.stopping and not self.over(chat):
                     self._message(number, chat)
         except ModelError as error:
             self.error = str(error)
@@ -85,8 +85,15 @@ class Runner:
             traceback.print_exc()
             self.error = f"{type(error).__name__}: {error}"
         finally:
+            self.leave()
             self.writing = None
             self.running = False
+
+    def over(self, chat):
+        return finished(self.record, chat)
+
+    def leave(self):
+        """Put things back before the run counts as over. Nothing to do here."""
 
     def _message(self, number, chat):
         turn = len(chat["messages"])

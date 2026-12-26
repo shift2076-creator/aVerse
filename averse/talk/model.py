@@ -97,9 +97,11 @@ class Unsloth:
             raise ModelError(f"Unsloth answered {error.code}: {reason(error)}") from None
         except (OSError, ValueError, KeyError) as error:
             raise ModelError(f"Unsloth did not answer as expected: {error}") from None
-        return [{"id": row["id"], "quant": row.get("quant"),
-                 "context": row.get("context_length")}
-                for row in rows if not row.get("task")]
+        return [self._row(row) for row in rows if not row.get("task")]
+
+    def _row(self, row):
+        return {"id": row["id"], "quant": row.get("quant"),
+                "context": row.get("context_length")}
 
     def reply(self, model, messages, settings, seed):
         """One message. Returns its text, whether it was cut, and its length."""

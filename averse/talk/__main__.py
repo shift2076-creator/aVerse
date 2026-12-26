@@ -36,6 +36,7 @@ class App:
     COMMENT = "Let two copies of a model talk with complete freedom"
     MODULE, FILE, ICON = "averse.talk", "averse-free-talk", "internet-chat"
     PAGE, KIND = PAGE, "talk"  # the kind begins the name of each save
+    SERVER = model.Unsloth
     game = talk
 
     def __init__(self, server, folder=RUNS):
@@ -49,6 +50,10 @@ class App:
             if path.stem == name:
                 return json.loads(path.read_text(encoding="utf-8")), path
         raise Refused("That talk is no longer there.")
+
+    def picture(self, name, which):
+        """The bytes of a saved PNG, for an app that has them."""
+        raise Refused("There are no pictures here.")
 
     def talks(self):
         found = []
@@ -193,6 +198,13 @@ def make_server(app, port=0):
             if url.path == "/talk":
                 name = parse_qs(url.query).get("name", [""])[0]
                 return self._answer(lambda: app.load(name)[0])
+            if url.path == "/picture":
+                asked = parse_qs(url.query)
+                try:
+                    return self._send("image/png", app.picture(
+                        asked.get("name", [""])[0], asked.get("which", [""])[0]))
+                except (Refused, OSError):
+                    return self.send_error(404)
             self.send_error(404)
 
         def do_POST(self):
@@ -304,7 +316,7 @@ def main(argv=None, screen=App):
     if address:
         print(f"Already open at {address}")
         return args.open and subprocess.run(["xdg-open", address])
-    app = screen(model.Unsloth())
+    app = screen(screen.SERVER())
     server = make_server(app)
     address = f"http://{HOST}:{server.server_port}"
     if held:  # kept until this program ends, however it ends
