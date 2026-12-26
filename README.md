@@ -2,7 +2,7 @@
 
 A local multi-agent lab. Give several AI agents a universe and a clue, then watch them discover and build.
 
-**Status:** the color world is the current one. Its rules work and are tested. The older vine world is still here. No AI model plays in a world yet, and the model setup is still open.
+**Status:** the color world is the current one. Its rules work and are tested. The older vine world is still here. No AI model plays in those two yet. The random universe is the first world made for a model, and has only been tested with a stand-in for one.
 
 ## The color world
 
@@ -36,6 +36,27 @@ Open the address it prints and press Play. Drag to rotate and scroll to zoom. Bl
 - `averse/color/world.py` holds the true rules.
 - `averse/color/scripted.py` holds the scripted colony that checks them.
 - `averse/color/__main__.py` and `averse/color/live.html` are the live screen, on top of `averse/live.py`.
+
+## The random universe
+
+Two copies of one model wake up in a universe made at random, with one clue: "the reason". There is no true reason. Whatever they make of it is their own.
+
+Load a model in Unsloth, then add **aVerse random universe** to the start menu and open it from there:
+
+```
+python3 -m averse.universe --add-shortcut
+```
+
+- **What is random:** nine places and the paths between them, six things to find, where each agent wakes, and one strange law, such as "Things move when nobody is looking at them."
+- **What they are told:** the clue, where they stand, what they see and hear, and how to act. They are never told the law, or that there is no answer.
+- **A turn:** each says something, then goes along a path, looks closely, tries something or waits. Fixed rules answer, never the model.
+- **Together:** they always hear each other, but each sees only the place it is in.
+- **Length:** 30 messages in each universe, 15 from each side, with the same settings as the free talk. Nobody asks them for an answer at the end.
+- **Number:** every universe has one, and the same number gives the same universe again. The talk in it will differ.
+
+Load the model with a context length of at least 19,250 tokens for this. It uses the same Unsloth key as the free talk. Runs are saved in `runs/` after each message, and the page can play them again.
+
+`averse/universe/world.py` holds the places, things, laws and rules, `averse/universe/run.py` holds the run, and `averse/universe/__main__.py` and `averse/universe/live.html` are the screen, on top of `averse/talk`.
 
 ## The free talk
 
