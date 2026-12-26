@@ -17,8 +17,6 @@ from averse.talk import model, talk
 
 PAGE = Path(__file__).with_name("live.html")
 RUNS = desktop.HOME / "runs"
-TITLE = "aVerse free talk"
-PORT = 8766
 IDLE = 15 * 60  # close after this long with no page open and no talk running
 
 
@@ -27,7 +25,13 @@ class Refused(Exception):
 
 
 class App:
-    """What the page can see and ask for."""
+    """What the page can see and ask for. Another screen can replace these."""
+
+    TITLE = "aVerse free talk"
+    COMMENT = "Let two copies of a model talk with complete freedom"
+    MODULE, FILE, ICON = "averse.talk", "averse-free-talk", "internet-chat"
+    PORT, PAGE, KIND = 8766, PAGE, "talk"  # the kind begins the name of each save
+    game = talk
 
     def __init__(self, server, folder=RUNS):
         self.server, self.folder = server, folder
@@ -36,20 +40,20 @@ class App:
 
     def load(self, name):
         """Read one saved talk. Only names that are really there are opened."""
-        for path in self.folder.glob("talk-*.json"):
+        for path in self.folder.glob(f"{self.KIND}-*.json"):
             if path.stem == name:
                 return json.loads(path.read_text(encoding="utf-8")), path
         raise Refused("That talk is no longer there.")
 
     def talks(self):
         found = []
-        for path in sorted(self.folder.glob("talk-*.json"), reverse=True):
+        for path in sorted(self.folder.glob(f"{self.KIND}-*.json"), reverse=True):
             try:
                 record = json.loads(path.read_text(encoding="utf-8"))
                 found.append({
                     "name": path.stem, "created": record["created"],
                     "chats": len(record["chats"]),
-                    "done": sum(talk.finished(record, c) for c in record["chats"]),
+                    "done": sum(self.game.finished(record, c) for c in record["chats"]),
                 })
             except (OSError, ValueError, KeyError, TypeError):
                 continue  # a damaged file must not hide the others
@@ -59,7 +63,7 @@ class App:
         runner = self.runner
         writing = runner and runner.writing
         return {
-            "app": TITLE, "talks": self.talks(),
+            "app": self.TITLE, "talks": self.talks(),
             "now": runner and {
                 "name": runner.path.stem, "running": runner.running,
                 "stopping": runner.stopping, "error": runner.error,
@@ -100,12 +104,15 @@ class App:
             raise Refused("Use 1 to 200 chats, and 2 to 200 messages in each.")
         with self.lock:
             chosen = self._ready(body.get("model"), body.get("quant"))
-            record = talk.new_record(chosen, chats, turns)
+            record = self.new_record(chosen, chats, turns, body)
             self.folder.mkdir(parents=True, exist_ok=True)
-            path = self.folder / f"talk-{time.strftime('%Y%m%d-%H%M%S')}.json"
+            path = self.folder / f"{self.KIND}-{time.strftime('%Y%m%d-%H%M%S')}.json"
             if path.exists():
                 raise Refused("A talk started this very second. Try again.")
             return self._run(record, path, chosen)
+
+    def new_record(self, chosen, chats, turns, body):
+        return self.game.new_record(chosen, chats, turns)
 
     def carry_on(self, body):
         with self.lock:
@@ -132,13 +139,13 @@ class App:
         raise Refused(f"Load {name} {quant or ''} in Unsloth first.".replace("  ", " "))
 
     def _run(self, record, path, chosen):
-        need = talk.room_needed(record)
+        need = self.game.room_needed(record)
         if chosen["context"] and chosen["context"] < need:
             raise Refused(
                 f"The model is loaded with room for {chosen['context']:,} tokens, and "
                 f"this talk can need {need:,}. Load it again in Unsloth with a larger "
                 "context length.")
-        self.runner = talk.Runner(self.server, record, path)
+        self.runner = self.game.Runner(self.server, record, path)
         self.runner.start()
         return {"name": path.stem}
 
@@ -162,7 +169,7 @@ def make_server(app, port):
                 return self.send_error(403)
             url = urlsplit(self.path)
             if url.path == "/":
-                return self._send("text/html; charset=utf-8", PAGE.read_bytes())
+                return self._send("text/html; charset=utf-8", app.PAGE.read_bytes())
             if url.path in FONTS:
                 font = (LIVE_PAGE.parent / url.path[1:]).read_bytes()
                 return self._send("font/woff2", font)
@@ -226,39 +233,39 @@ def close_when_idle(app, server, idle=IDLE, every=30):
             return server.shutdown()
 
 
-def already_open(address):
+def already_open(address, title):
     try:
         with model.OPENER.open(address + "/state", timeout=5) as reply:
-            return json.load(reply).get("app") == TITLE
+            return json.load(reply).get("app") == title
     except (OSError, ValueError, AttributeError):
         return False
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(prog="python3 -m averse.talk", description=__doc__)
-    parser.add_argument("--port", type=int, default=PORT)
+def main(argv=None, screen=App):
+    parser = argparse.ArgumentParser(prog=f"python3 -m {screen.MODULE}", description=screen.COMMENT)
+    parser.add_argument("--port", type=int, default=screen.PORT)
     parser.add_argument("--open", action="store_true",
                         help="open the browser, and close by itself when unused")
     parser.add_argument("--add-shortcut", action="store_true",
-                        help=f"put {TITLE} in the start menu")
+                        help=f"put {screen.TITLE} in the start menu")
     args = parser.parse_args(argv)
     if args.add_shortcut:
         entry = desktop.add_shortcut(
-            desktop.MENU, file="averse-free-talk", title=TITLE,
-            comment="Let two copies of a model talk with complete freedom",
-            run="averse.talk --open", icon="internet-chat", category="Science")
-        return print(f"Added {TITLE} to the start menu: {entry}")
+            desktop.MENU, file=screen.FILE, title=screen.TITLE,
+            comment=screen.COMMENT, run=f"{screen.MODULE} --open", icon=screen.ICON,
+            category="Science")
+        return print(f"Added {screen.TITLE} to the start menu: {entry}")
     address = f"http://{HOST}:{args.port}"
-    app = App(model.Unsloth())
+    app = screen(model.Unsloth())
     try:
         server = make_server(app, args.port)
     except OSError as error:
-        if already_open(address):
+        if already_open(address, screen.TITLE):
             print(f"Already open at {address}")
             return args.open and subprocess.run(["xdg-open", address])
         problem = f"Cannot use port {args.port}: {error.strerror}."
         if args.open:
-            desktop.show_problem(problem, TITLE)
+            desktop.show_problem(problem, screen.TITLE)
         sys.exit(problem)
     address = f"http://{HOST}:{server.server_port}"
     print(f"Open {address} in your browser. Press Ctrl+C here to stop.", flush=True)

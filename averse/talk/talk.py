@@ -93,11 +93,18 @@ class Runner:
         who, start = "AB"[turn % 2], time.monotonic()
         self.writing = number, who, start
         said = self.server.reply(
-            self.record["model"]["id"], seen_by(self.record, chat, who),
+            self.record["model"]["id"], self.view(chat, who),
             self.record["settings"], chat["seed"] * 1000 + turn)
         if said["text"]:
             seconds = round(time.monotonic() - start, 1)
-            chat["messages"].append({"by": who, **said, "seconds": seconds})
+            self.keep(chat, {"by": who, **said, "seconds": seconds})
         else:
             chat["ended"] = f"{who} said nothing, so this chat ended early."
         save(self.record, self.path)
+
+    def view(self, chat, who):
+        """What an agent is given before it speaks."""
+        return seen_by(self.record, chat, who)
+
+    def keep(self, chat, said):
+        chat["messages"].append(said)
