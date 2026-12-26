@@ -2,7 +2,7 @@
 
 A local multi-agent lab. Give several AI agents a universe and a clue, then watch them discover and build.
 
-**Status:** the color world is the current one. Its rules work and are tested. The older vine world is still here. No AI model plays in those two yet. The random universe is the first world made for a model, and has only been tested with a stand-in for one.
+**Status:** the color world is the current one. Its rules work and are tested. The older vine world is still here. No AI model plays in those two yet. The random universe is the first world made for a model, and has only been tested with a stand-in for one. The same goes for the picture copying game.
 
 ## The color world
 
@@ -36,6 +36,27 @@ Open the address it prints and press Play. Drag to rotate and scroll to zoom. Bl
 - `averse/color/world.py` holds the true rules.
 - `averse/color/scripted.py` holds the scripted colony that checks them.
 - `averse/color/__main__.py` and `averse/color/live.html` are the live screen, on top of `averse/live.py`.
+
+## The picture copying game
+
+You describe an invented adult, and Unsloth draws them. Agent A sees that picture and describes it. Agent B never sees it, and writes prompts to recreate it. After each try, A compares the two pictures, scores face, body, skin and clothing, and tells B what to fix. The page shows the exact prompt behind each try with its changed words marked, so you can learn the wording that the picture maker responds to.
+
+It needs two models downloaded in Unsloth: a chat model that can see, which has to be loaded when you start, and a picture maker. Add **aVerse picture copying** to the start menu and open it from there:
+
+```
+python3 -m averse.picture --add-shortcut
+```
+
+- **What A gets:** the original, the newest try and its own earlier words. Never your words, which Unsloth saves inside its pictures and this removes. Never B's prompts.
+- **What B gets:** A's words and scores, and its own earlier prompts. No pictures.
+- **Seeds:** every try starts from the same noise, so a change in the picture comes from the words. The original uses another.
+- **Memory:** both agents are the same model. It and the picture maker take turns on the graphics cards, so each round unloads one and loads the other. The chat model is loaded again at the end, also after a stop or a failure.
+- **Downloads:** none. If a part of the picture maker is missing, the game says so. Making one picture on Unsloth's Images page fetches it.
+- **Scores:** A's opinion, not a measurement.
+
+Load the chat model with a context length of at least 11,000 tokens for 5 tries. It uses the same Unsloth key as the free talk. Games and their pictures are saved in `runs/`, and a stopped one can be continued.
+
+`averse/picture/game.py` holds the game and what each agent is told, `averse/picture/studio.py` swaps the models, and `averse/picture/__main__.py` and `averse/picture/live.html` are the screen, on top of `averse/talk`.
 
 ## The random universe
 
