@@ -36,6 +36,9 @@ def png(color=(200, 150, 30), size=(3, 4), words=""):
 class FakeStudio(FakeUnsloth):
     """Holds one model at a time, like Unsloth 2026.12.16 on a small machine."""
 
+    PROMPTS = ["a red apple on some old table", "one tall green bottle beside her window",
+               "five blue birds over my quiet harbor", "nine white horses crossing deep snow"]
+
     def __init__(self):
         super().__init__()
         self.chat, self.maker, self.loading = CHAT["id"], None, False
@@ -52,7 +55,7 @@ class FakeStudio(FakeUnsloth):
         if name == "look":
             return json.dumps({"description": "She wears yellow."})
         if name == "prompt":
-            return json.dumps({"say": "Done.", "prompt": f"prompt {len(self.drawn)}"})
+            return json.dumps({"say": "Done.", "prompt": self.PROMPTS[(len(self.drawn) - 1) % 4]})
         points = self.scores[min(len(self.drawn) - 2, len(self.scores) - 1)]
         return json.dumps({"guidance": "Make it yellower.", **dict(zip(game.PARTS, points))})
 
@@ -119,9 +122,17 @@ class PictureCase(TalkCase):
 
     def play(self, tries=3):
         record = game.new_record(CHAT, MAKER, WORDS, tries)
+        record["approved"] = True
         runner = game.Runner(self.studio, record, self.folder / "picture-1.json")
         runner.run()
         return runner, json.loads(runner.path.read_text())
+
+    def until(self, ready):
+        for _ in range(300):
+            if ready():
+                return
+            time.sleep(0.02)
+        self.fail("it never happened")
 
     def calls(self, path):
         return [body for name, body in self.fake.log if name == path]
@@ -160,7 +171,7 @@ class Playing(PictureCase):
             self.assertEqual(text.count("data:image/png"),
                              {"look": 1, "prompt": 0, "compare": 2}[name])
             if name != "prompt":
-                self.assertNotIn("prompt 1", text)
+                self.assertNotIn("red apple", text)
 
     def test_b_is_sent_back_to_the_closest_try(self):
         _, saved = self.play()
@@ -219,12 +230,32 @@ class Playing(PictureCase):
         self.fake.say = lambda body: json.dumps({"description": " "})
         self.assertIn("could not be read", self.play(1)[0].error)
 
+    def test_a_small_tweak_is_sent_back_and_the_boldest_is_kept(self):
+        good = self.fake.say
+        tweaks = iter(["a red apple on some old chair", "a red apple by my new chair"] * 2)
+
+        def say(body):
+            if body["response_format"]["json_schema"]["name"] != "prompt" \
+                    or len(self.fake.drawn) == 1:
+                return good(body)
+            return json.dumps({"say": "Hm.", "prompt": next(tweaks)})
+        self.fake.say = say
+        runner, saved = self.play(2)
+        self.assertIsNone(runner.error)
+        wrote = [m for m in saved["chats"][0]["messages"] if m["by"] == "B"]
+        self.assertNotIn("rewritten", wrote[0])
+        self.assertEqual((wrote[1]["prompt"], wrote[1]["rewritten"]),
+                         ("a red apple by my new chair", 57))
+        sent_back = [b for b in self.fake.asked if "is new. Start again" in json.dumps(b)]
+        self.assertEqual(len(sent_back), 1)
+        self.assertIn("Only 14% of that prompt", sent_back[0]["messages"][-1]["content"])
+
+        tweaks = iter(["a red apple on some old chair"] * 3)
+        self.fake.drawn.clear()
+        self.assertIsNone(self.play(2)[0].error)  # a stubborn writer can't stop the game
+
     def wait(self):
-        for _ in range(300):
-            if not self.app.runner.running:
-                return
-            time.sleep(0.02)
-        self.fail("the game did not end")
+        self.until(lambda: not self.app.runner.running)
 
 
 class Starting(PictureCase):
@@ -249,6 +280,8 @@ class Starting(PictureCase):
 
     def test_serves_only_its_own_pictures(self):
         name = self.start()["name"]
+        self.until(lambda: self.app.runner.waiting)
+        self.app.accept({})
         Playing.wait(self)
         server = self.serve(make_server(self.app))
         ask = lambda path: test_talk.Serving.ask(mock.Mock(  # noqa: E731
@@ -266,6 +299,78 @@ class Starting(PictureCase):
         entry = (self.folder / "menu/averse-picture-copying.desktop").read_text()
         self.assertIn("Name=aVerse picture copying\n", entry)
         self.assertIn("-m averse.picture --open\n", entry)
+
+
+class Deciding(PictureCase):
+    start, wait = Starting.start, Playing.wait
+
+    def waiting(self):
+        self.until(lambda: self.app.runner.waiting)
+
+    def test_no_agent_sees_the_picture_before_it_is_accepted(self):
+        self.assertRaises(Refused, self.app.accept, {})
+        name = self.start()["name"]
+        self.waiting()
+        self.assertTrue(self.app.state()["now"]["waiting"])
+        self.assertEqual(self.fake.asked, [])
+        first = self.app.picture(name, "0")
+        self.assertRaises(Refused, self.app.redraw, {"words": ""})
+        self.app.redraw({"words": "Someone else"})
+        self.until(lambda: len(self.fake.drawn) == 2)
+        self.waiting()
+        self.assertNotEqual(self.app.picture(name, "0"), first)
+        self.assertEqual(self.app.state()["now"]["seed"], self.fake.drawn[1]["seed"])
+        self.assertEqual(self.fake.drawn[1]["prompt"], "Someone else")
+        self.assertNotEqual(self.fake.drawn[0]["seed"], self.fake.drawn[1]["seed"])
+        self.assertEqual(len(self.calls("/images/load")), 1)  # no swap to draw it again
+        self.app.accept({})
+        self.wait()
+        self.assertEqual(self.app.talks()[0]["done"], 1)
+
+    def test_unsloth_is_put_back_if_nobody_decides_and_it_asks_again_later(self):
+        with mock.patch.object(game, "PATIENCE", 0.1):
+            name = self.start()["name"]
+            self.wait()
+        self.assertEqual((self.fake.chat, self.fake.maker), (CHAT["id"], None))
+        self.app.carry_on({"name": name})
+        self.waiting()
+        self.assertEqual(len(self.fake.drawn), 1)
+        self.app.accept({})
+        self.wait()
+        self.assertEqual(self.app.talks()[0]["done"], 1)
+
+    def test_starting_over_with_the_same_picture_in_the_middle_of_a_step(self):
+        good, gate, reached = self.fake.say, threading.Event(), threading.Event()
+        self.addCleanup(gate.set)
+        self.fake.say = lambda body: (reached.set(), gate.wait(5), good(body))[2]
+        old = self.start()["name"]
+        self.waiting()
+        self.app.accept({})
+        self.assertTrue(reached.wait(5))
+        new = self.app.restart({"name": old})["name"]
+        self.assertNotEqual(old, new)
+        self.assertEqual(self.app.state()["now"]["name"], new)
+        gate.set()
+        self.wait()
+        before, after = self.app.load(old)[0], self.app.load(new)[0]
+        self.assertEqual(self.app.picture(old, "0"), self.app.picture(new, "0"))
+        self.assertEqual(before["seeds"]["original"], after["seeds"]["original"])
+        self.assertNotEqual(before["seeds"]["tries"], after["seeds"]["tries"])
+        self.assertEqual(len(before["chats"][0]["messages"]), 2)  # its step was finished
+        self.assertTrue(game.finished(after, after["chats"][0]))
+
+    def test_starting_over_with_a_new_picture_while_the_old_one_waits(self):
+        old = self.start()["name"]
+        self.waiting()
+        waited = self.app.runner
+        self.assertRaises(Refused, self.app.restart, {"name": old, "words": "x", "tries": 0})
+        self.app.restart({"name": old, "words": "Someone new", "tries": 1})
+        self.until(lambda: self.app.runner is not waited and self.app.runner.waiting)
+        self.assertEqual(self.fake.drawn[-1]["prompt"], "Someone new")
+        self.assertEqual(len(self.calls("/images/load")), 1)  # still the same picture maker
+        self.app.stop({})
+        self.wait()
+        self.assertEqual((self.fake.chat, self.fake.maker), (CHAT["id"], None))
 
 
 class Pictures(unittest.TestCase):

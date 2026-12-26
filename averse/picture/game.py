@@ -1,8 +1,11 @@
 """One agent sees a picture, and another has to recreate it from its words."""
 
 import base64
+import difflib
 import json
 import random
+import re
+import shutil
 import time
 
 from averse.talk import talk
@@ -11,6 +14,8 @@ from averse.talk.model import ModelError
 TRIES = 5
 WIDTH, HEIGHT = 768, 1024
 PARTS = ["face", "body", "skin", "clothing"]
+BOLD = 50  # percent of each new prompt that has to differ from the last one
+PATIENCE = 15 * 60  # seconds to wait for the person before Unsloth is put back
 
 SEER = """You are the only one who can see a picture of an invented adult. Someone else \
 can't see it, and is trying to recreate it with a picture generator from your words alone.
@@ -27,7 +32,9 @@ you can't tell them apart. Be strict."""
 WRITER = """You write prompts for a picture generator. You can't see any pictures. Someone \
 who can see one describes it to you, and after each try tells you what to change. Your goal \
 is to recreate their picture.
-Each time, write the whole prompt again, not only the change. Keep the words that worked.
+Write a new prompt from scratch each time. Rethink the framing, the person, the clothes, \
+the light and the setting, and find stronger words for whatever did not come through. Never \
+hand in the last prompt with a few words swapped. Stay true to the description.
 The generator follows plain, specific sentences best. Start with the framing, then the \
 person: face, hair, skin, build, pose and each garment. Then the background, the light, and \
 the look of the camera. Name exact colors, materials and shapes. Say what is there, never \
@@ -40,7 +47,7 @@ SETTINGS = {
     "presence_penalty": 0.0, "repetition_penalty": 1.0,
     "enable_thinking": False, "enable_tools": False,
 }
-TEMPERATURES = {"A": 0.2, "B": 0.7}
+TEMPERATURES = {"A": 0.2, "B": 0.9}
 
 
 def shape(name, **fields):
@@ -63,6 +70,7 @@ def new_record(model, maker, words, tries=TRIES):
     return {
         "world": "picture", "created": time.strftime("%Y-%m-%d %H:%M"),
         "model": model, "maker": maker, "words": words, "tries": tries,
+        "approved": False,  # nothing goes on until the person accepts the original
         "size": [WIDTH, HEIGHT],
         # Every try starts from the same noise, so only the words change the picture.
         "seeds": {"original": first, "tries": rest},
@@ -71,9 +79,33 @@ def new_record(model, maker, words, tries=TRIES):
     }
 
 
+def new_seed(seeds, which):
+    """Another random start, and never the one in use for the other pictures."""
+    used = set(seeds.values())
+    while seeds[which] in used:
+        seeds[which] = random.SystemRandom().randrange(1, 1_000_000)
+
+
+def again(record):
+    """A new game with the same original, which was accepted already."""
+    fresh = new_record(record["model"], record["maker"], record["words"], record["tries"])
+    fresh["approved"] = True
+    fresh["seeds"] = dict(record["seeds"])
+    new_seed(fresh["seeds"], "tries")
+    fresh["chats"][0]["messages"] = record["chats"][0]["messages"][:1]
+    return fresh
+
+
+def rewritten(before, prompt):
+    """How much of a prompt differs from the one before, in percent of its words."""
+    old, new = (re.findall(r"[\w'-]+", text.lower()) for text in (before, prompt))
+    same = difflib.SequenceMatcher(None, old, new, False).get_matching_blocks()
+    return round(100 - 100 * sum(block.size for block in same) / max(1, len(new)))
+
+
 def room_needed(record):
     """Two pictures, and everything one agent has read and written."""
-    return 4000 + record["tries"] * 2 * record["settings"]["max_tokens"]
+    return 5500 + record["tries"] * 2 * record["settings"]["max_tokens"]
 
 
 def finished(record, chat):
@@ -107,7 +139,7 @@ def told_to_writer(said, messages):
     best = closest(until)
     lines = [said["text"], f"Try {said['try']} scored, out of 10: {points}."]
     if best is not said:
-        lines.append(f"Try {best['try']} was closer. Go back to its words where they did better.")
+        lines.append(f"Try {best['try']} was closer. Go back to what it got right, in new words.")
     return "\n\n".join(lines)
 
 
@@ -158,10 +190,41 @@ def read(text, wanted):
 
 
 class Runner(talk.Runner):
-    def __init__(self, server, record, path):
+    def __init__(self, server, record, path, after=None, original=None):
         self.pictures = path.with_suffix("")
         self.pictures.mkdir(exist_ok=True)
+        if original:
+            shutil.copyfile(original, self.file(0))
+        self.after = after  # a game that has to finish its step before this one
+        self.replaced = False  # another game takes over, and swaps models itself
+        self.waiting, self.choice = False, None
         super().__init__(server, record, path)
+
+    def run(self):
+        self.writing = 0, "Finishing the last step of the old game", time.monotonic()
+        while self.after and self.after.running:
+            time.sleep(0.05)
+        self.after = None
+        super().run()
+
+    def ask_person(self, chat):
+        """Wait until the original is accepted, or draw it again."""
+        self.writing, self.waiting = None, True
+        until = time.monotonic() + PATIENCE
+        while not (self.choice or self.stopping) and time.monotonic() < until:
+            time.sleep(0.05)
+        self.waiting = False
+        if not self.choice:
+            self.stopping = True  # it can be continued later, and asks again then
+            return
+        words, self.choice = self.choice[0], None
+        if words is None:
+            self.record["approved"] = True
+        else:
+            self.record["words"] = words
+            new_seed(self.record["seeds"], "original")
+            chat["messages"].clear()
+        talk.save(self.record, self.path)
 
     def file(self, number):
         return self.pictures / ("original.png" if not number else f"try-{number}.png")
@@ -171,6 +234,9 @@ class Runner(talk.Runner):
 
     def _message(self, number, chat):
         messages = chat["messages"]
+        # Games from before this check have nothing to ask.
+        if len(messages) == 1 and not self.record.get("approved", True):
+            return self.ask_person(chat)
         who, what, attempt = step(len(messages))
         start = time.monotonic()
 
@@ -194,8 +260,7 @@ class Runner(talk.Runner):
             self.server.to_chat(model)
             if what == "write":
                 doing(f"B is writing try {attempt}")
-                got = self.answer(chat, "B", writer_sees(self.record, messages), WRITTEN)
-                said = {"text": got["say"].strip(), "prompt": got["prompt"].strip()}
+                said = self.write(chat, attempt)
             elif what == "look":
                 doing("A is looking at the original")
                 got = self.answer(chat, "A", seer_sees(
@@ -212,12 +277,32 @@ class Runner(talk.Runner):
                          "seconds": round(time.monotonic() - start, 1)})
         talk.save(self.record, self.path)
 
-    def answer(self, chat, who, seen, wanted):
+    def write(self, chat, attempt):
+        """B's next prompt. One that only tweaks the last is sent back, twice at most."""
+        seen, best = writer_sees(self.record, chat["messages"]), None
+        before = next((m["prompt"] for m in reversed(chat["messages"]) if m["by"] == "B"), None)
+        for go in range(3):
+            got = self.answer(chat, "B", seen, WRITTEN, go)
+            said = {"text": got["say"].strip(), "prompt": got["prompt"].strip()}
+            if before is None:
+                return said
+            said["rewritten"] = rewritten(before, said["prompt"])
+            if best is None or said["rewritten"] > best["rewritten"]:
+                best = said
+            if best["rewritten"] >= BOLD:
+                break
+            seen = [*seen, {"role": "assistant", "content": json.dumps(got, ensure_ascii=False)},
+                    {"role": "user", "content":
+                     f"Only {said['rewritten']}% of that prompt is new. Start again from an "
+                     f"empty page, so that at least {BOLD}% of the words are new."}]
+        return best
+
+    def answer(self, chat, who, seen, wanted, go=0):
         settings = {**self.record["settings"], "temperature": TEMPERATURES[who],
                     "response_format": wanted}
         for again in range(2):  # a second chance, with other dice
             said = self.server.reply(self.record["model"]["id"], seen, settings,
-                                     chat["seed"] * 1000 + len(chat["messages"]) + 500 * again)
+                                     chat["seed"] * 1000 + len(chat["messages"]) + 100 * go + 500 * again)
             got = read(said["text"], wanted)
             if got:
                 return got
@@ -225,6 +310,8 @@ class Runner(talk.Runner):
 
     def leave(self):
         """Give Unsloth back the way it was, also after a stop or a failure."""
+        if self.replaced:
+            return
         try:
             self.writing = 0, "Loading the model that sees", time.monotonic()
             self.server.to_chat(self.record["model"])

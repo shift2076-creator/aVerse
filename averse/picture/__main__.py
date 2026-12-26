@@ -1,5 +1,6 @@
 """Let one agent guide another to copy a picture: python3 -m averse.picture"""
 
+import time
 from pathlib import Path
 
 from averse.picture import game, studio
@@ -29,13 +30,73 @@ class App(screen.App):
                 return {"models": [], "need": "server", "why": str(error)}
         return {**found, "makers": makers}
 
-    def start(self, body):
-        words, maker = body.get("words"), body.get("maker")
+    def asks(self):
+        return {"/accept": self.accept, "/redraw": self.redraw, "/restart": self.restart}
+
+    def state(self):
+        state = super().state()
+        if state["now"]:
+            state["now"]["waiting"] = self.runner.waiting
+            state["now"]["seed"] = self.runner.record["seeds"]["original"]
+        return state
+
+    def _choose(self, words):
+        if not self.runner or not self.runner.waiting:
+            raise screen.Refused("There is no new picture to decide on now.")
+        self.runner.choice = (words,)
+        return {}
+
+    def accept(self, body):
+        return self._choose(None)
+
+    def redraw(self, body):
+        return self._choose(self._words(body))
+
+    def restart(self, body):
+        """Start over: with the same original, or with new words for another."""
+        with self.lock:
+            old, path = self.load(body.get("name"))
+            if body.get("words") is None:
+                if not old["chats"][0]["messages"]:
+                    raise screen.Refused("That game has no picture yet.")
+                record, original = game.again(old), path.with_suffix("") / "original.png"
+            else:
+                record = game.new_record(old["model"], old["maker"], self._words(body),
+                                         self._tries(body))
+                original = None
+                room = old["model"]["context"]
+                if room and room < game.room_needed(record):
+                    raise screen.Refused(
+                        f"The model was loaded with room for {room:,} tokens, and this game "
+                        f"can need {game.room_needed(record):,}. Use fewer tries.")
+            stem, count = f"{self.KIND}-{time.strftime('%Y%m%d-%H%M%S')}", 1
+            path = self.folder / f"{stem}.json"
+            while path.exists():
+                count += 1
+                path = self.folder / f"{stem}-{count}.json"
+            before = self.runner if self.runner and self.runner.running else None
+            following = game.Runner(self.server, record, path, before, original)
+            if before:
+                before.replaced = before.stopping = True
+            self.runner = following
+            self.runner.start()
+            return {"name": path.stem}
+
+    def _words(self, body):
+        words = body.get("words")
         if not isinstance(words, str) or not 1 <= len(words.strip()) <= LONGEST:
             raise screen.Refused(f"Describe the person in 1 to {LONGEST:,} characters.")
+        return words.strip()
+
+    def _tries(self, body):
         tries = body.get("tries")
         if type(tries) is not int or not 1 <= tries <= 20:
             raise screen.Refused("Use 1 to 20 tries.")
+        return tries
+
+    def start(self, body):
+        self._words(body), self._tries(body)
+        maker = body.get("maker")
         try:
             makers = self.server.makers()
         except model.ModelError as error:

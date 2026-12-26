@@ -12,29 +12,26 @@
 :root{color-scheme:dark;--ink:#f4f4f2;--soft:#b3b3b7;--line:#343438;--ground:#0b0b0d;--panel:#17171a;--A:#f0b955;--B:#74bdf0}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%;margin:0}
-body{background:var(--ground);color:var(--ink);font:17px/1.5 Barlow,Ubuntu,"Noto Sans",sans-serif;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr) minmax(300px,360px);overflow:hidden}
+body{background:var(--ground);color:var(--ink);font:17px/1.5 Barlow,Ubuntu,"Noto Sans",sans-serif;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);overflow:hidden}
 h1,h2,h3,p,figure,dl,dd{margin:0}
-#game{overflow:auto;padding:18px 22px;display:grid;grid-template:auto auto auto/minmax(0,1fr) minmax(0,1fr) minmax(0,1.25fr);gap:16px 20px;align-content:start}
+#game{overflow:auto;padding:14px 22px;display:flex;flex-direction:column;gap:12px}
+#game>*{flex:none}#game #below{flex:1 0 230px;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.5fr);gap:24px;height:0}
+#row{display:flex;gap:12px;overflow-x:auto;padding:3px}
+#row>*{flex:1 0 190px;max-width:250px;padding:0;border:0;background:none;text-align:left;border-radius:12px;min-height:0}
+#row img,#first img,.wait{display:block;width:100%;aspect-ratio:3/4;border-radius:12px;background:var(--panel)}.wait{display:grid;place-items:center;text-align:center;color:var(--soft);padding:16px}#row strong{display:flex;justify-content:space-between;gap:6px;margin-bottom:6px}#row strong span{font-weight:400;color:var(--soft)}
+#row>:first-child{position:sticky;left:-3px;z-index:1;background:var(--ground);box-shadow:-3px 0 0 var(--ground),12px 0 0 var(--ground)}
+#row [aria-current=true] img{outline:3px solid var(--ink)}
 h1{font-size:32px;line-height:1.05;grid-column:1/-1}
-figure img,.wait{display:block;width:100%;aspect-ratio:3/4;border-radius:12px;background:var(--panel)}
-.wait{display:grid;place-items:center;text-align:center;color:var(--soft);padding:20px}
-figcaption{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-weight:600}
-figcaption span{color:var(--soft);font-weight:400}
-#side{display:flex;flex-direction:column;gap:14px}
 .bar{display:grid;grid-template-columns:74px 1fr 26px 32px;gap:10px;align-items:center;padding:3px 0}
 .bar i{height:12px;border-radius:6px;background:#2b2b30;overflow:hidden}.bar i b{display:block;height:100%;background:var(--A);border-radius:6px;transition:width .4s}
 .bar b.n{text-align:right}.bar em{font-style:normal;font-size:15px;color:var(--soft)}.bar em.up{color:#8fe0a4}.bar em.down{color:#ff9d8a}
-.prompt{background:var(--panel);border-radius:12px;padding:14px 16px}
+.prompt{overflow:auto;align-self:start;max-height:100%;background:var(--panel);border-radius:12px;padding:14px 16px}
 .prompt header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
 h2{font-size:18px;line-height:1.2}
-.prompt p{overflow-wrap:anywhere}.prompt mark{background:#1d4a69;color:#fff;border-radius:4px;padding:1px 3px}
+.prompt mark{background:#1d4a69;color:#fff;border-radius:4px;padding:1px 3px}
 .prompt del{color:#ff9d8a}.gone{margin-top:8px;font-size:15px;color:var(--soft)}
-#strip{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-#strip button{padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;display:grid;grid-template-columns:64px 1fr;align-items:center;text-align:left;background:var(--panel)}
-#strip img{display:block;width:64px;aspect-ratio:3/4}#strip span{padding:0 10px;line-height:1.25}#strip small{display:block;color:var(--soft);font-size:14px}
-#strip [aria-current=true]{border-color:var(--ink)}
-#talk{overflow:auto;padding:20px;border-left:1px solid var(--line)}
-.said p{white-space:pre-wrap;overflow-wrap:anywhere}.said{border-left:4px solid var(--c);padding-left:14px;margin-bottom:18px}.said b{color:var(--c)}.said small{color:var(--soft);font-size:14px;margin-left:6px}
+#talk{overflow:auto;padding-left:22px;border-left:1px solid var(--line)}
+.said p,#prompt{white-space:pre-wrap;overflow-wrap:anywhere}.said{border-left:4px solid var(--c);padding-left:14px;margin-bottom:18px}.said b{color:var(--c)}.said small{color:var(--soft);font-size:14px;margin-left:6px}
 .A{--c:var(--A)}.B{--c:var(--B)}
 footer{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:9px 22px;border-top:1px solid var(--line)}
 button,input,textarea{font:inherit;min-height:44px;padding:0 16px;border:1px solid #6a6a70;border-radius:8px;background:var(--ground);color:var(--ink)}
@@ -49,10 +46,15 @@ button:disabled{opacity:.45;cursor:default}
 #setup h1{font-size:36px}#setup label{display:flex;flex-direction:column;gap:6px}
 textarea{width:100%;min-height:120px;padding:12px 16px;resize:vertical}input[type=number]{width:120px}
 .row{display:flex;flex-wrap:wrap;gap:16px;align-items:end}
+#check{grid-column:1/-1;overflow:auto;padding:26px 24px}#check>div{max-width:1000px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:start}
+#first{max-width:calc((100vh - 170px)*.75)}#check section{display:flex;flex-direction:column;gap:16px}#check label{display:flex;flex-direction:column;gap:6px}
+.seed{color:var(--soft);font-size:15px;margin-top:8px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid #6a6a70;border-radius:14px;padding:22px;width:min(440px,92vw)}dialog::backdrop{background:#000a}
+dialog h2{font-size:24px;margin-bottom:14px}dialog button{display:block;width:100%;text-align:left;padding:10px 16px;margin-top:10px}dialog small{display:block;font-size:15px;font-weight:400;opacity:.8}dialog p{color:var(--soft);font-size:15px;margin-top:14px}
 dl{display:grid;grid-template-columns:minmax(110px,190px) 1fr;gap:8px 22px}dt{color:var(--soft)}
-@media(max-width:1080px){body{display:block;height:auto;overflow:visible}html{height:auto}#talk{border-left:0;border-top:1px solid var(--line)}
-#game{grid-template-columns:repeat(2,minmax(0,1fr));padding:16px}#side{grid-column:1/-1}footer{position:sticky;bottom:0;background:var(--ground);padding:9px 16px}}
-@media(max-width:600px){h1{font-size:26px}#strip{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}#strip button{display:block}#strip span{display:block;padding:4px 6px;font-size:14px}#strip small{font-size:13px}figcaption{flex-direction:column;gap:0}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}}
+@media(max-width:1080px){body{display:block;height:auto;overflow:visible}html{height:auto}#game{padding:16px}#game #below{display:flex;flex-direction:column;flex:none;height:auto}#talk{border-left:0;padding:0}#row>*{flex-basis:150px}
+footer{position:sticky;bottom:0;background:var(--ground);padding:9px 16px}}
+@media(max-width:600px){#check>div{grid-template-columns:minmax(0,1fr)}h1{font-size:26px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -60,15 +62,13 @@ dl{display:grid;grid-template-columns:minmax(110px,190px) 1fr;gap:8px 22px}dt{co
 <main id="game" hidden>
 <h1 id="title"></h1>
 <p id="mine" hidden></p>
-<figure><figcaption>The original <span>only A sees it</span></figcaption><div id="orig"></div></figure>
-<figure><figcaption><b id="tn"></b> <span>A sees it, B doesn't</span></figcaption><div id="now"></div></figure>
-<section id="side">
-<div><h2 id="total"></h2><div id="bars"></div></div>
+<div id="row" role="group" aria-label="The original, then every try, newest first"></div>
+<div id="below">
+<section><h2 id="total"></h2><div id="bars"></div><p class="seed">Original: random seed <span id="so"></span><br>Every try: seed <span id="st"></span></p></section>
 <div class="prompt" id="promptbox"><header><h2>Exact prompt for this try</h2><button id="copy" type="button">Copy</button></header><p id="prompt"></p><p class="gone" id="gone"></p></div>
-</section>
-<nav id="strip" aria-label="Tries"></nav>
+<section id="talk" aria-label="Conversation" tabindex="0"></section>
+</div>
 </main>
-<section id="talk" aria-label="Conversation" tabindex="0" hidden></section>
 <section id="setup" hidden>
 <h1>Start a new picture</h1>
 <p id="need" role="status">Looking for Unsloth.</p>
@@ -80,7 +80,7 @@ dl{display:grid;grid-template-columns:minmax(110px,190px) 1fr;gap:8px 22px}dt{co
 <form id="startform" hidden>
 <label>Describe an invented adult<textarea id="words" maxlength="2000" required></textarea></label>
 <div class="row" style="margin-top:16px"><label>Tries<input id="tries" type="number" min="1" max="20" value="5" required></label>
-<label>Model that sees<select id="model"></select></label><label>Picture maker<select id="maker"></select></label>
+<label class="pick">Model that sees<select id="model"></select></label><label class="pick">Picture maker<select id="maker"></select></label>
 <button class="main">Make the picture</button></div>
 </form>
 <div class="row"><button id="again" type="button">Check again</button><button id="back" type="button">Back to the game</button></div>
@@ -88,17 +88,31 @@ dl{display:grid;grid-template-columns:minmax(110px,190px) 1fr;gap:8px 22px}dt{co
 <dl>
 <dt>Agent A sees</dt><dd>The original picture and each try. Never your words: they are removed from the picture before anything else happens to it.</dd>
 <dt>Agent B sees</dt><dd>Only what A writes, and its own earlier prompts. No pictures, and never your words.</dd>
+<dt>You check first</dt><dd>The game starts only after you accept the first picture. Until then you can change your words or draw it again.</dd>
 <dt>Each round</dt><dd>A compares and scores face, body, skin and clothing out of 10, then tells B what to fix. B writes a new prompt, and the picture maker draws it.</dd>
+<dt>Bold rewrites</dt><dd>At least half of each new prompt should be new. If B only tweaks the last one, the game sends it back, up to twice.</dd>
 <dt>Same starting point</dt><dd>Every try starts from the same random noise, so a change in the picture comes from a change in the words. The original uses a different one.</dd>
 <dt>No rewriting</dt><dd>The prompt you read is the one the picture maker was sent.</dd>
 <dt>The scores</dt><dd>These are A's opinion, not a measurement.</dd>
 <dt>The wait</dt><dd>The two models take turns in memory, so Unsloth unloads one and loads the other in each round. Don't use Unsloth for anything else while a game runs.</dd>
 </dl>
 </section>
+<section id="check" hidden><div>
+<div><div id="first"></div><p class="seed">Random seed <span id="sc"></span></p></div>
+<section><h1>Is this the person you want?</h1><p>The game waits here. No agent has seen the picture yet.</p>
+<label>Your words<textarea id="words2" maxlength="2000"></textarea></label>
+<div class="row"><button class="main" id="yes" type="button">Start the game</button><button id="redraw" type="button">Draw it again</button></div>
+<p class="seed">Draw it again uses the words above and a new random seed. The picture maker is still loaded, so this skips the wait for swapping models.</p><p id="oops" class="bad" role="alert"></p></section>
+</div></section>
+<dialog id="over" aria-labelledby="overh"><h2 id="overh">Start over</h2>
+<button id="same" type="button">Same picture<small>New tries, with a new seed</small></button>
+<button id="other" type="button">New picture<small>Change your words or draw another person</small></button>
+<button id="keep" type="button">Keep playing</button>
+<p>The step in progress finishes first, then the new game starts by itself. This game stays in the list.</p></dialog>
 <footer>
 <button id="play" class="main" type="button">Play</button><input id="step" type="range" min="1" max="1" value="1" aria-label="Try">
 <button id="show" type="button" aria-pressed="false">Show my words</button><select id="runs" aria-label="Saved games"></select>
-<button id="stop" type="button">Stop</button><button id="continue" type="button">Continue</button><button id="new" type="button">New picture</button>
+<button id="stop" type="button">Stop</button><button id="continue" type="button">Continue</button><button id="restart" type="button">Start over</button>
 <span id="status" role="status">Connecting</span>
 </footer>
 <script>
@@ -106,7 +120,7 @@ dl{display:grid;grid-template-columns:minmax(110px,190px) 1fr;gap:8px 22px}dt{co
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const PARTS=["face","body","skin","clothing"],sum=m=>PARTS.reduce((n,p)=>n+m.scores[p],0);
-let state=null,record=null,open=null,setup=false,mine=false,follow=true,timer=null,hold=0,seen="",t=1;
+let state=null,record=null,open=null,setup=false,mine=false,follow=true,reuse=false,timer=null,hold=0,seen="",t=1;
 
 async function get(path,body){
   const r=await fetch(path,body&&{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -121,69 +135,78 @@ const find=(what,n)=>all().find(m=>m.what===what&&m.try===n);
 const closest=()=>all().filter(m=>m.scores).reduce((x,m)=>!x||sum(m)>=sum(x)?m:x,null);
 // Drawn again only when it changes, so that pictures don't flicker and text can be selected.
 const put=(id,html)=>{const e=$(id);if(e.dataset.html===html)return false;e.innerHTML=html;e.dataset.html=html;return true};
-const png=(n,alt)=>`<img src="/picture?name=${encodeURIComponent(open)}&amp;which=${n}" alt="${alt}">`;
+const png=(n,alt)=>`<img src="/picture?name=${encodeURIComponent(open)}&amp;which=${n}&amp;seed=${n?"":record.seeds.original}" alt="${alt}">`;
 const wait=text=>`<div class="wait">${esc(text)}</div>`;
-// Words added and dropped between two prompts.
-function changes(a,b){
-  a=a.split(/\s+/);b=b.split(/\s+/);const m=[...Array(a.length+1)].map(()=>Array(b.length+1).fill(0));
-  for(let i=a.length;i--;)for(let j=b.length;j--;)m[i][j]=a[i]===b[j]?m[i+1][j+1]+1:Math.max(m[i+1][j],m[i][j+1]);
-  let i=0,j=0,html="",on=false;const gone=[[]];
-  const add=(w,isNew)=>{html+=(on&&!isNew?"</mark>":"")+" "+(isNew&&!on?"<mark>":"")+esc(w);on=isNew};
-  while(i<a.length||j<b.length){
-    if(i<a.length&&j<b.length&&a[i]===b[j]){add(b[j++],false);i++;gone.push([])}
-    else if(j<b.length&&(i>=a.length||m[i][j+1]>=m[i+1][j]))add(b[j++],true);
-    else gone.at(-1).push(a[i++]);
-  }
-  return[html+(on?"</mark>":""),gone.filter(g=>g.length).map(g=>g.join(" ").replace(/[.,]$/,""))];
+const words=t=>t.toLowerCase().match(/[\p{L}\p{N}_'-]+/gu)||[];
+// Marks the words that no earlier prompt used.
+function marked(text,before){
+  const old=new Set(before.flatMap(words)),out=[];
+  for(const w of text.split(/\s+/)){const x=words(w).some(v=>!old.has(v)),last=out.at(-1);if(last&&last[0]===x)last[1]+=" "+w;else out.push([x,w])}
+  return out.map(([x,w])=>x?`<mark>${esc(w)}</mark>`:esc(w)).join(" ");
 }
+const drawn=()=>all().filter(m=>m.what==="try").length;
+const top=()=>Math.max(1,drawn());
 function drawGame(){
-  const now=live(),doing=now?.running&&now.writing?now.writing.who:"Not made yet",best=closest(),over=!!find("compare",record.tries);
-  const wrote=find("write",t),before=find("write",t-1),drawn=find("try",t),score=find("compare",t),last=find("compare",t-1);
+  const now=live(),busy=now?.running,doing=busy&&now.writing?now.writing.who:"Not made yet",best=closest(),over=!!find("compare",record.tries);
+  const wrote=find("write",t),score=find("compare",t),last=find("compare",t-1);
   $("title").textContent=over&&best.try===t?`Try ${t} came closest`:`Try ${t} of ${record.tries}`;
-  $("tn").textContent="Try "+t;
-  put("orig",find("original",0)?png(0,"The original picture"):wait(doing));
-  put("now",drawn?png(t,"Try "+t):wait(find("original",0)?doing:"Waiting for the original"));
+  // The original, then the newest try right beside it. While replaying, only the tries up to that point.
+  const upto=timer?t:drawn(),old=$("row").dataset.html;
+  put("row",`<div><strong>Original</strong>${find("original",0)?png(0,"The original picture"):wait(doing)}</div>`+(upto?all().filter(m=>m.what==="try"&&m.try<=upto).reverse().map(m=>{const s=find("compare",m.try);return`<button type="button" data-n="${m.try}" aria-current="${m.try===t}"><strong>Try ${m.try}<span>${s?sum(s)+" of 40":"not scored"}</span></strong>${png(m.try,"")}</button>`}).join(""):`<div><strong>Try 1</strong>${wait(find("original",0)?doing:"Waiting for the original")}</div>`));
+  if(old!==$("row").dataset.html&&follow)$("row").scrollLeft=0;
   const d=score&&last?sum(score)-sum(last):0;
   $("total").textContent=score?`A's score: ${sum(score)} of 40${last?d>0?`, up from ${sum(last)}`:d<0?`, down from ${sum(last)}`:", the same as before":""}`:"A has not scored this try yet";
   put("bars",score?PARTS.map(p=>{const v=score.scores[p],e=last?v-last.scores[p]:0;return`<div class="bar"><span>${p[0].toUpperCase()+p.slice(1)}</span><i><b style="width:${v*10}%"></b></i><b class="n">${v}</b><em class="${e>0?"up":e<0?"down":""}">${e>0?"+"+e:e<0?"−"+-e:""}</em></div>`}).join(""):"");
+  $("so").textContent=record.seeds.original;$("st").textContent=record.seeds.tries;
   $("promptbox").hidden=!wrote;
   if(wrote){
-    const[h,g]=before?changes(before.prompt,wrote.prompt):[esc(wrote.prompt),[]];
-    put("prompt",h);put("gone",(before?"New words are marked.":"The first prompt.")+(g.length?" Dropped: "+g.map(w=>`<del>${esc(w)}</del>`).join(", ")+".":""));
+    const before=all().filter(m=>m.what==="write"&&m.try<t).map(m=>m.prompt);
+    put("prompt",before.length?marked(wrote.prompt,before):esc(wrote.prompt));
+    $("gone").textContent=before.length?`${wrote.rewritten===undefined?"":`${wrote.rewritten}% rewritten since try ${t-1}. `}Marked words appear for the first time.`:"The first prompt.";
   }
-  const done=all().filter(m=>m.what==="try");
-  put("strip",done.map(m=>{const s=find("compare",m.try);return`<button type="button" data-n="${m.try}" aria-current="${m.try===t}">${png(m.try,"")}<span>Try ${m.try}<small>${s?sum(s)+" of 40":"not scored"}</small></span></button>`}).join(""));
-  const said=all().filter(m=>m.by!=="maker"&&(m.what==="compare"?m.try<t||m.try===t&&(follow||t===record.tries):m.try<=t));
+  const said=all().filter(m=>m.by!=="maker"&&(follow||(m.what==="compare"?m.try<t||t===record.tries:m.try<=t)));
   if(put("talk",said.map(m=>`<div class="said ${m.by==="A"?"A":"B"}"><b>${m.by==="A"?"A":"B"}</b><small>${m.what==="look"?"first look":m.what==="write"?"writing try "+m.try:"after try "+m.try}</small><p>${esc(m.text)}</p></div>`).join("")))$("talk").scrollTop=1e9;
   $("mine").hidden=!mine;$("mine").textContent="Your words: "+record.words;
   $("show").textContent=mine?"Hide my words":"Show my words";$("show").setAttribute("aria-pressed",mine);
 }
-const reached=()=>Math.max(1,...all().filter(m=>m.what==="write"||m.what==="try").map(m=>m.try));
+let asked=null; // the picture being decided on, so that typing is not overwritten
+function drawCheck(){
+  put("first",png(0,"The picture of your person"));$("sc").textContent=record.seeds.original;
+  const key=open+record.seeds.original;if(asked!==key){asked=key;$("words2").value=record.words;$("oops").textContent=""}
+  $("yes").disabled=$("redraw").disabled=false;
+}
 function render(){
   const now=live(),busy=state?.now?.running,on=!setup&&!!record;
-  $("setup").hidden=!setup;$("game").hidden=$("talk").hidden=!on;
-  for(const i of["play","step","show"])$(i).hidden=!on;
+  // The saved copy can be a moment behind, so both have to say so.
+  const check=on&&!!now?.waiting&&all().length===1,play=on&&!check;
+  $("setup").hidden=!setup;$("game").hidden=!play;$("check").hidden=!check;
+  for(const i of["play","step","show"])$(i).hidden=!play;
   put("runs",(state?.talks||[]).map(x=>`<option value="${esc(x.name)}">${esc(x.created)}${x.done?"":", not finished"}</option>`).join(""));
   $("runs").value=open??"";$("runs").hidden=!state?.talks.length;$("back").hidden=!open;
-  $("stop").hidden=!now?.running;$("stop").disabled=!!now?.stopping;$("new").hidden=setup||busy;
-  let text=setup&&busy?"A game is going.":"";
-  if(on){
-    const top=reached(),unfinished=all().length<2+3*record.tries;
-    if(follow)t=top;t=Math.min(t,top);$("step").max=top;$("step").value=t;
+  $("stop").hidden=!now?.running;$("stop").disabled=!!now?.stopping;$("restart").hidden=!play;$("continue").hidden=true;
+  let text=setup&&busy?"A game is going. A new one takes its place after the step it is on.":"";
+  if(play){
+    const unfinished=all().length<2+3*record.tries;
+    if(follow)t=top();t=Math.min(t,top());$("step").max=top();$("step").value=t;
     $("continue").hidden=!unfinished||busy;
     drawGame();
-    $("play").textContent=timer?"Pause":"Play";$("play").disabled=top<2;
+    $("play").textContent=timer?"Pause":"Play";$("play").disabled=top()<2;
     const w=now?.writing;
     if(now?.running)text=(w?`${w.who}, ${w.seconds} s. `:"")+(now.stopping?"Stopping after this step.":"You can close this page and it carries on.");
     else if(now?.error)text="Stopped: "+now.error;
     else text=unfinished?"Not finished. It can be continued.":`Finished. Try ${closest().try} came closest.`;
-  }else $("continue").hidden=true;
+  }else if(check){drawCheck();text="Waiting for you. After 15 minutes the game stops and gives Unsloth its chat model back."}
   if(Date.now()>hold){$("status").textContent=text;$("status").className=now?.error&&!now.running&&!setup?"bad":""}
 }
 const pause=()=>{clearInterval(timer);timer=null};
-const pick=n=>{pause();t=n;follow=n===reached();render()};
+const pick=n=>{pause();t=n;follow=n===top();render()};
 async function show(name){record=await get("/talk?name="+encodeURIComponent(name));open=name;setup=mine=false;follow=true;pause()}
 async function look(){
+  for(const e of document.querySelectorAll(".pick"))e.hidden=reuse;
+  if(reuse){ // the models of the last game, which may be swapped out just now
+    $("problem").textContent="";$("keyform").hidden=$("again").hidden=true;$("startform").hidden=false;
+    return $("need").textContent=`With the same models as the last game: ${record.model.id} and ${record.maker.id}.`;
+  }
   $("problem").textContent="";$("need").textContent="Looking for Unsloth.";
   const m=await get("/models"),sees=m.models.filter(x=>x.sees),makers=m.makers||[],ready=sees.length&&makers.length;
   $("keyform").hidden=m.need!=="key";$("startform").hidden=!ready;$("again").hidden=!!ready||m.need==="key";
@@ -200,30 +223,38 @@ async function openSetup(){setup=true;pause();render();try{await look()}catch(e)
 $("keyform").onsubmit=async e=>{e.preventDefault();try{await get("/key",{key:$("key").value});$("key").value="";await look()}catch(x){tell(x)}};
 $("startform").onsubmit=async e=>{
   e.preventDefault();const b=e.submitter;b.disabled=true;$("problem").textContent="";
-  try{const{id,quant}=JSON.parse($("model").value);
-    const r=await get("/start",{model:id,quant,maker:JSON.parse($("maker").value),words:$("words").value,tries:+$("tries").value});
+  try{const body={words:$("words").value,tries:+$("tries").value};let r;
+    if(reuse)r=await get("/restart",{name:open,...body});
+    else{const{id,quant}=JSON.parse($("model").value);r=await get("/start",{model:id,quant,maker:JSON.parse($("maker").value),...body})}
     state=await get("/state");await show(r.name);render()}catch(x){tell(x)}
   b.disabled=false;
 };
 $("again").onclick=()=>look().catch(tell);
-$("new").onclick=openSetup;$("back").onclick=()=>{setup=false;render()};
+$("restart").onclick=()=>{pause();$("same").disabled=!find("original",0);$("over").showModal()};
+$("keep").onclick=()=>$("over").close();
+$("same").onclick=async()=>{$("over").close();try{const r=await get("/restart",{name:open});state=await get("/state");await show(r.name);render()}catch(x){tell(x)}};
+$("other").onclick=()=>{$("over").close();reuse=true;$("words").value=record.words;$("tries").value=record.tries;openSetup()};
+const decide=async(path,body)=>{$("yes").disabled=$("redraw").disabled=true;try{await get(path,body);state=await get("/state")}catch(x){$("oops").textContent=x.message}};
+$("yes").onclick=()=>decide("/accept",{});
+$("redraw").onclick=()=>decide("/redraw",{words:$("words2").value});
+$("back").onclick=()=>{setup=false;render()};
 $("stop").onclick=()=>{$("stop").disabled=true;get("/stop",{}).catch(tell)};
 $("continue").onclick=async()=>{try{await get("/continue",{name:open});state=await get("/state");follow=true;render()}catch(x){tell(x)}};
 $("runs").onchange=async()=>{try{await show($("runs").value);render()}catch(x){tell(x)}};
 $("show").onclick=()=>{mine=!mine;render()};
-$("strip").onclick=e=>{const b=e.target.closest("button");if(b)pick(+b.dataset.n)};
+$("row").onclick=e=>{const b=e.target.closest("button");if(b)pick(+b.dataset.n)};
 $("step").oninput=e=>pick(+e.target.value);
 $("play").onclick=()=>{
   if(timer){pause();return render()}
-  const top=reached();if(t>=top)t=1;follow=false;
-  timer=setInterval(()=>{t++;if(t>=reached()){follow=true;pause()}render()},3200);render();
+  if(t>=top())t=1;follow=false;
+  timer=setInterval(()=>{t++;if(t>=top()){follow=true;pause()}render()},3200);render();
 };
 $("copy").onclick=async()=>{try{await navigator.clipboard.writeText(find("write",t).prompt);$("copy").textContent="Copied"}catch{$("copy").textContent="Copy failed"}setTimeout(()=>$("copy").textContent="Copy",1500)};
 async function tick(){
   try{
     state=await get("/state");
     if(!open&&!setup){if(state.talks.length)await show(state.now?.name||state.talks[0].name);else await openSetup()}
-    const now=live(),mark=JSON.stringify([open,now?.said,now?.running]);
+    const now=live(),mark=JSON.stringify([open,now?.said,now?.running,now?.waiting,now?.seed]);
     if(open&&mark!==seen){record=await get("/talk?name="+encodeURIComponent(open));seen=mark}
     render();
   }catch(e){$("status").className="bad";$("status").textContent="aVerse picture copying has closed. Open it again from the start menu."}
