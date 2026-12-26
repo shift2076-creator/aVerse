@@ -94,7 +94,7 @@ class Runner:
         self.writing = number, who, start
         said = self.server.reply(
             self.record["model"]["id"], self.view(chat, who),
-            self.record["settings"], chat["seed"] * 1000 + turn)
+            self.settings(who), chat["seed"] * 1000 + turn)
         if said["text"]:
             seconds = round(time.monotonic() - start, 1)
             self.keep(chat, {"by": who, **said, "seconds": seconds})
@@ -105,6 +105,9 @@ class Runner:
     def view(self, chat, who):
         """What an agent is given before it speaks."""
         return seen_by(self.record, chat, who)
+
+    def settings(self, who):
+        return self.record["settings"]
 
     def keep(self, chat, said):
         chat["messages"].append(said)

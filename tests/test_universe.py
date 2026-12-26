@@ -5,7 +5,7 @@ from unittest import mock
 
 from averse.sim import desktop
 from averse.talk import __main__ as screen
-from averse.universe import run, world
+from averse.universe import run, traits, world
 from averse.universe.__main__ import App
 from tests import test_talk
 
@@ -39,7 +39,7 @@ class Making(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(world.make(417))), world.make(417))
 
     def test_no_law_or_thing_hands_the_agents_a_purpose(self):
-        told = json.dumps([world.THINGS, world.HOW]).lower()
+        told = json.dumps([world.THINGS, world.HOW, traits.TRAITS]).lower()
         for word in ("reason", "purpose", "why", "because", "exist"):
             self.assertNotIn(word, told)
 
@@ -124,8 +124,8 @@ class Running(test_talk.TalkCase):
             f"words {len(self.fake.asked)}\nAction: "
             + self.moves[len(self.fake.asked) % 4])
 
-    def go(self, turns=6):
-        record = run.new_record(test_talk.MODEL, 1, turns, 417)
+    def go(self, turns=6, levels=None):
+        record = run.new_record(test_talk.MODEL, 1, turns, 417, levels)
         runner = run.Runner(self.unsloth, record, self.folder / "universe-1.json")
         runner.run()
         self.assertIsNone(runner.error)
@@ -147,6 +147,30 @@ class Running(test_talk.TalkCase):
         self.assertEqual([m["content"] for m in last if m["role"] == "assistant"],
                          [m["text"] for m in saved["messages"] if m["by"] == "B"][:2])
         self.assertNotIn(saved["universe"]["says"], json.dumps(self.fake.asked))
+
+    def test_traits_change_only_the_agent_that_has_them(self):
+        bold = {**traits.PLAIN, "Caution": 1, "Skepticism": 4, "Creativity": 5}
+        self.go(2, {"A": bold, "B": dict(traits.PLAIN)})
+        first, second = self.fake.asked
+        self.assertEqual(first["messages"][0]["content"],
+                         "the reason\nYou act at once and accept any risk.\n"
+                         "You tend to question what you are told.")
+        self.assertEqual(second["messages"][0]["content"], "the reason")
+        self.assertEqual([first["temperature"], second["temperature"]], [1.1, 0.7])
+
+    def test_the_middle_is_the_same_as_no_traits(self):
+        self.assertEqual(traits.temperature(traits.PLAIN),
+                         test_talk.talk.SETTINGS["temperature"])
+        for trait in traits.TRAITS:
+            self.assertEqual(len(trait["words"] or "1245"), 4)
+
+    def test_a_run_from_before_the_traits_carries_on(self):
+        record = run.new_record(test_talk.MODEL, 1, 2, 417)
+        del record["agents"]
+        runner = run.Runner(self.unsloth, record, self.folder / "universe-1.json")
+        runner.run()
+        self.assertIsNone(runner.error)
+        self.assertEqual(self.fake.asked[0]["messages"][0]["content"], run.CLUE)
 
     def test_a_stopped_run_carries_on_in_the_same_world(self):
         whole = self.go(8)
@@ -175,6 +199,8 @@ class Running(test_talk.TalkCase):
         ask = {"model": test_talk.MODEL["id"], "quant": test_talk.MODEL["quant"],
                "chats": 2, "turns": 2}
         self.assertRaises(screen.Refused, self.app.start, {**ask, "number": 0})
+        for bad in ({}, {"A": traits.PLAIN}, {"A": traits.PLAIN, "B": {"Caution": 9}}):
+            self.assertRaises(screen.Refused, self.app.start, {**ask, "traits": bad})
         name = self.app.start({**ask, "number": 417})["name"]
         test_talk.Talking.wait(self)
         record = self.app.load(name)[0]

@@ -49,14 +49,15 @@ python3 -m averse.universe --add-shortcut
 
 - **What is random:** nine places and the paths between them, six things to find, where each agent wakes, and one strange law, such as "Things move when nobody is looking at them."
 - **What they are told:** the clue, where they stand, what they see and hear, and how to act. They are never told the law, or that there is no answer.
+- **Traits:** each agent has six sliders: assertiveness, altruism, creativity, curiosity, caution and skepticism. In the middle a slider adds nothing. Elsewhere it adds one sentence to what that agent is told, which the start screen shows. Creativity adds no words and sets the temperature instead, from 0.3 to 1.1.
 - **A turn:** each says something, then goes along a path, looks closely, tries something or waits. Fixed rules answer, never the model.
 - **Together:** they always hear each other, but each sees only the place it is in.
-- **Length:** 30 messages in each universe, 15 from each side, with the same settings as the free talk. Nobody asks them for an answer at the end.
+- **Length:** 30 messages in each universe, 15 from each side, with the same settings as the free talk, apart from creativity. Nobody asks them for an answer at the end.
 - **Number:** every universe has one, and the same number gives the same universe again. The talk in it will differ.
 
 Load the model with a context length of at least 19,250 tokens for this. It uses the same Unsloth key as the free talk. Runs are saved in `runs/` after each message, and the page can play them again.
 
-`averse/universe/world.py` holds the places, things, laws and rules, `averse/universe/run.py` holds the run, and `averse/universe/__main__.py` and `averse/universe/live.html` are the screen, on top of `averse/talk`.
+`averse/universe/world.py` holds the places, things, laws and rules, `averse/universe/traits.py` holds the traits, `averse/universe/run.py` holds the run, and `averse/universe/__main__.py` and `averse/universe/live.html` are the screen, on top of `averse/talk`.
 
 ## The free talk
 

@@ -33,11 +33,21 @@ button:disabled{opacity:.45;cursor:default}select option{color:#111;background:#
 input[type=range]{flex:1 1 120px;padding:0;border:0;accent-color:var(--ink)}
 :focus-visible{outline:3px solid #7fb2ff;outline-offset:2px}
 #status{flex:1 1 100%;font-size:15px;color:var(--soft)}#status.bad,.bad{color:#ff9d8a}
-#setup{grid-column:1/-1;overflow:auto;padding:36px 24px}#setup>*{max-width:760px;margin:0 auto 14px}
+#setup{grid-column:1/-1;overflow:auto;padding:36px 24px}#setup>*{max-width:1130px;margin:0 auto 14px}
 #setup h2{font-size:34px;line-height:1.1}
 #setup form{display:flex;flex-wrap:wrap;gap:16px;align-items:end;margin-bottom:22px}
 #setup label{display:flex;flex-direction:column;gap:5px;font-size:15px}
 #setup input[type=number]{width:140px}#key{width:min(440px,75vw)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
+.agent{background:#17171a;border-radius:14px;padding:20px 22px 22px;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:12px}#setup .head h3{margin:0;font-size:24px;flex:1}
+.head .mark{width:38px;height:46px;border-radius:19px 19px 9px 9px;background:var(--c);color:var(--ground);display:grid;place-items:center;font-weight:700;font-size:23px}
+.t{display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:7px 0}#setup .t label{font-size:17px}
+.t output{color:var(--soft)}.t.on output{color:var(--c);font-weight:600}
+.t input{grid-column:1/-1;width:100%;min-height:32px;height:32px;background:none;accent-color:var(--c)}
+.ends{grid-column:1/-1;display:flex;justify-content:space-between;color:var(--soft);font-size:14px;margin-top:-4px}
+.told{background:var(--ground);border-radius:10px;padding:14px 16px;margin-top:14px;flex:1}
+.told span{display:block;color:var(--soft);font-size:15px}.told p{margin:4px 0 8px;white-space:pre-line}
 #setup dl{display:grid;grid-template-columns:auto 1fr;gap:5px 22px;color:var(--soft)}#setup dd{margin:0;color:var(--ink)}
 .stone{transition:transform .8s ease}
 @media(prefers-reduced-motion:reduce){.stone{transition:none}}
@@ -65,6 +75,7 @@ h1{font-size:24px;left:16px;top:12px}h1 small{font-size:14px}#law{left:12px;righ
 <label>Universe number<input id="number" type="number" min="1" max="9999" placeholder="Random"></label>
 <button class="main">Start</button>
 </form>
+<div id="two" class="two" hidden></div>
 <button id="again" type="button">Check again</button>
 <p id="problem" class="bad" role="alert"></p>
 <dl>
@@ -73,7 +84,8 @@ h1{font-size:24px;left:16px;top:12px}h1 small{font-size:14px}#law{left:12px;righ
 <dt>They are also told</dt><dd>Where they stand, what they see and hear, and how to act</dd>
 <dt>They can</dt><dd>Go, look closely, try something, or wait, once in each message</dd>
 <dt>Universe number</dt><dd>The same number gives the same universe again</dd>
-<dt>Settings</dt><dd>The same as in the free talk</dd>
+<dt>Traits</dt><dd>In the middle, a slider adds nothing. Creativity adds no words, and changes how freely the model picks its next word (temperature).</dd>
+<dt>Other settings</dt><dd>The same as in the free talk</dd>
 </dl>
 </section>
 <footer>
@@ -148,13 +160,18 @@ const live=()=>state?.now&&state.now.name===open?state.now:null;
 const over=c=>c.ended||c.messages.length>=record.turns;
 const options=(id,html,value)=>{const e=$(id);if(e.dataset.html!==html){e.innerHTML=html;e.dataset.html=html}e.value=value};
 
+function told(){
+  const a=record.agents;
+  if(!a||a.A.prompt===record.prompt&&a.B.prompt===record.prompt)return `All they have is the clue: ${esc(record.prompt)}.`;
+  return ["A","B"].map(w=>`<br><br>${w} is told:<br>${esc(a[w].prompt).replace(/\n/g,"<br>")}`).join("");
+}
 function drawTalk(k){
   const c=record.chats[chat],w=live()?.writing,writing=w?.chat===chat&&k===c.messages.length?w:null;
   const key=[open,chat,k,c.messages.length,c.ended,writing?.who].join();
   if($("talk").dataset.key!==key){
     $("talk").dataset.key=key;
     const box=(who,n,rest)=>`<article class="said ${who==="A"?"A":"B"}"><b class="who">${who==="A"?"A":"B"}<span>${n}</span></b>${rest}</article>`;
-    $("talk").innerHTML=(k?"":`<p class="note">Two agents wake up. All they have is the clue: ${esc(record.prompt)}.</p>`)
+    $("talk").innerHTML=(k?"":`<p class="note">Two agents wake up. ${told()}</p>`)
       +c.messages.slice(0,k).map((m,i)=>box(m.by,i+1+(m.cut?", cut off at the longest length":""),`${m.said?`<p>${marked(m.said)}</p>`:""}<p class="do">${esc(m.did)}</p>${m.got?`<p class="got">${esc(m.got)}</p>`:""}`)).join("")
       +(writing?box(writing.who,k+1,"<p class='do' id='since'></p>"):"")
       +(c.ended&&k===c.messages.length?`<p class="note">${esc(c.ended)}</p>`:"");
@@ -200,7 +217,7 @@ async function look(){
   $("problem").textContent="";$("need").textContent="Looking for Unsloth.";
   const m=await get("/models");
   $("keyform").hidden=$("keyhelp").hidden=m.need!=="key";
-  $("startform").hidden=!m.models.length;$("again").hidden=!!m.models.length||m.need==="key";
+  $("startform").hidden=$("two").hidden=!m.models.length;$("again").hidden=!!m.models.length||m.need==="key";
   $("need").textContent=m.why||(m.models.length?"The model below is loaded in Unsloth and ready.":"Unsloth is running, but no model is loaded. Load one there, then check again.");
   $("model").innerHTML=m.models.map(x=>`<option value="${esc(JSON.stringify([x.id,x.quant]))}">${esc(x.id)} ${esc(x.quant||"")}</option>`).join("");
 }
@@ -212,9 +229,30 @@ $("keyform").onsubmit=async e=>{e.preventDefault();try{await get("/key",{key:$("
 $("startform").onsubmit=async e=>{
   e.preventDefault();const b=e.submitter;b.disabled=true;$("problem").textContent="";
   try{const [model,quant]=JSON.parse($("model").value),number=$("number").value?+$("number").value:null;
-    const r=await get("/start",{model,quant,chats:+$("chats").value,turns:+$("turns").value,number});state=await get("/state");await show(r.name);render()}catch(x){tell(x)}
+    const r=await get("/start",{model,quant,chats:+$("chats").value,turns:+$("turns").value,number,traits:levels});state=await get("/state");await show(r.name);render()}catch(x){tell(x)}
   b.disabled=false;
 };
+// The sliders. This browser remembers them for the next run.
+let levels=null;
+function drawAgent(a){
+  const T=state.traits,told=[T.clue];
+  T.all.forEach((t,i)=>{const v=levels[a][t.name];$("s"+a+i).value=v;$("o"+a+i).textContent=T.steps[v-1];$("t"+a+i).classList.toggle("on",v!==3);
+    if(t.words&&v!==3)told.push(t.words[v<3?v-1:v-2])});
+  $("w"+a).textContent=told.join("\n");$("x"+a).textContent="Temperature "+T.temperatures[levels[a][T.creativity]-1];
+}
+function makeSliders(){
+  const T=state.traits;let kept=null;
+  try{kept=JSON.parse(localStorage.getItem("traits"))}catch(e){}
+  const level=v=>[1,2,3,4,5].includes(v)?v:3;
+  levels=Object.fromEntries(["A","B"].map(a=>[a,Object.fromEntries(T.all.map(t=>[t.name,level(kept?.[a]?.[t.name])]))]));
+  const keep=a=>{drawAgent(a);try{localStorage.setItem("traits",JSON.stringify(levels))}catch(e){}};
+  $("two").innerHTML=["A","B"].map(a=>`<section class="agent ${a}"><div class="head"><span class="mark" aria-hidden="true">${a}</span><h3>Agent ${a}</h3><button id="mid${a}" type="button">All to middle</button></div>${T.all.map((t,i)=>`<div class="t" id="t${a}${i}"><label for="s${a}${i}">${esc(t.name)}</label><output id="o${a}${i}"></output><input type="range" min="1" max="5" id="s${a}${i}"><div class="ends"><span>${esc(t.low)}</span><span>${esc(t.high)}</span></div></div>`).join("")}<div class="told"><span>What agent ${a} is told</span><p id="w${a}"></p><span id="x${a}"></span></div></section>`).join("");
+  for(const a of["A","B"]){
+    T.all.forEach((t,i)=>$("s"+a+i).oninput=e=>{levels[a][t.name]=+e.target.value;keep(a)});
+    $("mid"+a).onclick=()=>{for(const t of T.all)levels[a][t.name]=3;keep(a)};
+    drawAgent(a);
+  }
+}
 $("again").onclick=()=>look().catch(tell);
 $("new").onclick=openSetup;
 $("stop").onclick=()=>{$("stop").disabled=true;get("/stop",{}).catch(tell)};
@@ -234,6 +272,7 @@ let last=null; // the universe being written when we last looked
 async function tick(){
   try{
     state=await get("/state");
+    if(!levels)makeSliders();
     if(!open&&!setup){if(state.talks.length)await show(state.now?.name||state.talks[0].name);else await openSetup()}
     const now=live(),mark=JSON.stringify([open,now?.said,now?.running]);
     if(open&&mark!==seen){record=await get("/talk?name="+encodeURIComponent(open));seen=mark}

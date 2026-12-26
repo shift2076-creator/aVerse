@@ -5,14 +5,15 @@ import time
 
 from averse.talk import talk
 from averse.talk.talk import finished  # noqa: F401 (the screen asks for it here)
-from averse.universe import world
+from averse.universe import traits, world
 
-CLUE = "the reason"  # all that either agent is told, besides what is around it
+CLUE = "the reason"  # all they are told, besides their traits and surroundings
 CHATS, TURNS = 1, 30
 HIGHEST = 9999  # universe number
 
 
-def new_record(model, chats=CHATS, turns=TURNS, number=None):
+def new_record(model, chats=CHATS, turns=TURNS, number=None, levels=None):
+    levels = levels or {who: dict(traits.PLAIN) for who in world.AGENTS}
     draw = random.SystemRandom()
     numbers = draw.sample(range(1, HIGHEST + 1), chats)
     if number is not None:
@@ -21,6 +22,10 @@ def new_record(model, chats=CHATS, turns=TURNS, number=None):
         "world": "universe", "created": time.strftime("%Y-%m-%d %H:%M"),
         "model": model, "prompt": CLUE, "how": world.HOW, "turns": turns,
         "settings": dict(talk.SETTINGS),
+        "agents": {who: {"traits": levels[who],
+                         "prompt": traits.prompt(CLUE, levels[who]),
+                         "temperature": traits.temperature(levels[who])}
+                   for who in world.AGENTS},
         # The seed is new each time, so the same universe can go another way.
         "chats": [{"seed": draw.randrange(1, 1_000_000), "universe": world.make(n),
                    "messages": [], "ended": None} for n in numbers],
@@ -57,9 +62,18 @@ def told(record, chat, who):
 
 
 class Runner(talk.Runner):
+    def agent(self, who):
+        # Runs from before the traits have none.
+        return self.record.get("agents", {}).get(who, {})
+
+    def settings(self, who):
+        own = {k: v for k, v in self.agent(who).items() if k == "temperature"}
+        return {**self.record["settings"], **own}
+
     def view(self, chat, who):
         self.telling = told(self.record, chat, who)
-        seen = [{"role": "system", "content": self.record["prompt"]}]
+        prompt = self.agent(who).get("prompt", self.record["prompt"])
+        seen = [{"role": "system", "content": prompt}]
         for said in chat["messages"]:
             if said["by"] == who:
                 seen += [{"role": "user", "content": said["told"]},
